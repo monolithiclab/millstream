@@ -33,9 +33,10 @@ const testToken = "test-token-0123456789abcdef-0123" // #nosec G101 -- a test fi
 var testDir, testdata string
 
 func TestMain(m *testing.M) {
-	// The engine runs unsandboxed agents as its own executable's agent subcommand: in the e2e build, which starts real
-	// processes, this binary (the default build serves them in-process, see testLaunchers).
-	if len(os.Args) > 1 && os.Args[1] == "agent" {
+	// The engine runs unsandboxed agents and the stock actions as its own executable's agent and action subcommands:
+	// in the e2e build, which starts real processes, this binary (the default build serves agents in-process, see
+	// testLaunchers).
+	if len(os.Args) > 1 && (os.Args[1] == "agent" || os.Args[1] == "action") {
 		os.Exit(Main(context.Background(), os.Args[1:], StdIO(), "test"))
 	}
 	os.Exit(runTests(m))
