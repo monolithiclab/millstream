@@ -1,0 +1,4 @@
+{"type":"ready"}
+{"type":"done","delivery":"dl_1"}
+{"type":"error","delivery":"dl_2","message":"bodyExpr: want a map or a string, got a number","retryable":false}
+{"type":"error","delivery":"dl_3","message":"bodyExpr: want a map or a string, got a list","retryable":false}

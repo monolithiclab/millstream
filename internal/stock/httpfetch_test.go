@@ -45,20 +45,28 @@ var serverHost = regexp.MustCompile(`127\.0\.0\.1:[0-9]+`)
 // tempPath matches the file http-fetch writes a body artifact to.
 var tempPath = regexp.MustCompile(`"path":"http-fetch-[0-9]+"`)
 
-// runFetch drives http-fetch through the SDK's protocol loop with config (JSON, %s replaced by base) and one item
-// per payload, and checks the transcript, base replaced by SERVER (any other server's host:port by HOST), against testdata/http-fetch/<test>.golden.
+// runFetch drives http-fetch through runGolden.
 func runFetch(t *testing.T, base, config string, payloads ...string) {
 	t.Helper()
+	_ = runGolden(t, "http-fetch", "Test_httpFetch", newHTTPFetch("1.2.3"), base, config, payloads...)
+}
+
+// runGolden drives the stock action name's handler h through the SDK's protocol loop with config (JSON, %s replaced
+// by base) and one item per payload, delivery dl_<n> with idempotency key ik_<n>, and checks the transcript, base
+// replaced by SERVER (any other server's host:port by HOST), against testdata/<name>/<test>.golden, where <test> is
+// the test's name after prefix. It returns the transcript.
+func runGolden(t *testing.T, name, prefix string, h millstream.Handler, base, config string, payloads ...string) string {
+	t.Helper()
 	config = strings.ReplaceAll(config, "%s", base)
-	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/http-fetch","config":` + config +
+	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/` + name + `","config":` + config +
 		`,"vars":{"site":"example.com"}}`}
 	for i, p := range payloads {
-		lines = append(lines, `{"type":"item","delivery":"dl_`+string(rune('1'+i))+`","id":"it_1","key":"k",`+
-			`"payload":`+p+`,"attempt":1}`)
+		n := string(rune('1' + i))
+		lines = append(lines, `{"type":"item","delivery":"dl_`+n+`","id":"it_1","key":"k",`+
+			`"payload":`+p+`,"attempt":1,"idempotencyKey":"ik_`+n+`"}`)
 	}
 	var out strings.Builder
-	if err := millstream.RunWithIO(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out,
-		newHTTPFetch("1.2.3")); err != nil {
+	if err := millstream.RunWithIO(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, h); err != nil {
 		t.Fatal(err)
 	}
 	got := tempPath.ReplaceAllString(out.String(), `"path":"BODY"`)
@@ -66,12 +74,12 @@ func runFetch(t *testing.T, base, config string, payloads ...string) {
 		got = strings.ReplaceAll(got, base, "SERVER")
 	}
 	got = serverHost.ReplaceAllString(got, "HOST")
-	golden := filepath.Join("testdata", "http-fetch", strings.ReplaceAll(strings.TrimPrefix(t.Name(), "Test_httpFetch"), "/", "-")+".golden")
+	golden := filepath.Join("testdata", name, strings.ReplaceAll(strings.TrimPrefix(t.Name(), prefix), "/", "-")+".golden")
 	if *update {
 		if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return
+		return got
 	}
 	want, err := os.ReadFile(golden) // #nosec G304 -- test fixture
 	if err != nil {
@@ -80,6 +88,7 @@ func runFetch(t *testing.T, base, config string, payloads ...string) {
 	if got != string(want) {
 		t.Errorf("transcript differs from %s; run go test -update to accept\ngot:\n%s", golden, got)
 	}
+	return got
 }
 
 // Test_httpFetchText: a text/html response is an output whose body is the text; the request carries the

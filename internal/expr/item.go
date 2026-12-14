@@ -131,6 +131,36 @@ func (e *StringExpr) Eval(item any, env Envelope, vars map[string]any, run Run) 
 	return string(s), nil
 }
 
+// ValueExpr is a compiled per-item expression computing a value of any type, such as sink-webhook's bodyExpr.
+type ValueExpr struct {
+	src string
+	prg cel.Program
+}
+
+// CompileValue compiles a per-item expression over item, envelope, vars and run, whatever its result type.
+func CompileValue(expr string) (*ValueExpr, error) {
+	_, prg, err := compileItemEnv(itemEnv, expr)
+	if err != nil {
+		return nil, err
+	}
+	return &ValueExpr{src: expr, prg: prg}, nil
+}
+
+// Eval computes the value of one item as plain Go, ready for encoding/json: nil, bool, int64, uint64, float64,
+// string, []byte, time.Time, time.Duration, []any or map[string]any. A runtime error or a cost limit breach
+// (ErrCostLimit) is an error.
+func (e *ValueExpr) Eval(item any, env Envelope, vars map[string]any, run Run) (any, error) {
+	out, err := evalItem(e.src, e.prg, item, env, vars, run)
+	if err != nil {
+		return nil, err
+	}
+	v, err := native(out)
+	if err != nil {
+		return nil, fmt.Errorf("evaluate %q: %w", e.src, err)
+	}
+	return v, nil
+}
+
 func evalItem(src string, prg cel.Program, item any, env Envelope, vars map[string]any, run Run) (ref.Val, error) {
 	out, _, err := prg.Eval(map[string]any{
 		varItem:     item,

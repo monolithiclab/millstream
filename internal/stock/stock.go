@@ -5,7 +5,6 @@ package stock
 
 import (
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -30,7 +29,7 @@ var manifests embed.FS
 var handlers = map[string]func(version string) millstream.Handler{
 	"http-fetch":   newHTTPFetch,
 	"sink-file":    newSinkFile,
-	"sink-webhook": notImplemented("sink-webhook"),
+	"sink-webhook": newSinkWebhook,
 }
 
 // Names lists the stock actions, sorted.
@@ -64,13 +63,4 @@ func Run(name string, stdin io.Reader, stdout io.Writer) error {
 		return fmt.Errorf("stock action %s: %w", name, err)
 	}
 	return nil
-}
-
-// notImplemented is the handler of a stock action not written yet: every item fails.
-func notImplemented(name string) func(string) millstream.Handler {
-	return func(string) millstream.Handler {
-		return func(millstream.Context, json.RawMessage) ([]millstream.Keyed[json.RawMessage], error) {
-			return nil, fmt.Errorf("stock action %s is not implemented yet", name)
-		}
-	}
 }

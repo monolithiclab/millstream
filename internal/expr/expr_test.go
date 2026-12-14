@@ -208,6 +208,27 @@ func TestStringExpr(t *testing.T) {
 	}
 }
 
+// TestValueExpr: a value expression computes plain Go values, maps and strings alike, and refuses secrets.
+func TestValueExpr(t *testing.T) {
+	t.Parallel()
+	e, err := CompileValue("{'text': 'Listing ' + item.id, 'n': [1, envelope.attempt]}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Eval(map[string]any{"id": "L1"}, Envelope{Attempt: 2}, nil, Run{})
+	if want := map[string]any{"text": "Listing L1", "n": []any{int64(1), int64(2)}}; err != nil ||
+		!reflect.DeepEqual(got, want) {
+		t.Errorf("Eval = %#v, %v", got, err)
+	}
+	e, _ = CompileValue("item.id")
+	if got, err := e.Eval(map[string]any{"id": "L1"}, Envelope{}, nil, Run{}); err != nil || got != "L1" {
+		t.Errorf("Eval = %#v, %v", got, err)
+	}
+	if _, err := CompileValue("secrets.portalToken"); err == nil {
+		t.Error("CompileValue(secrets) compiled")
+	}
+}
+
 func TestCompileErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
