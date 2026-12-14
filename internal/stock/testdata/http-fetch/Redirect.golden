@@ -1,0 +1,5 @@
+{"type":"ready"}
+{"type":"emit","delivery":"dl_1","payload":{"url":"SERVER/page","status":200,"headers":{"Content-Length":"1","Content-Type":"text/plain"},"body":"k"}}
+{"type":"done","delivery":"dl_1"}
+{"type":"emit","delivery":"dl_2","payload":{"url":"SERVER/away","status":302,"headers":{"Content-Length":"0","Location":"http://HOST/page"}}}
+{"type":"done","delivery":"dl_2"}

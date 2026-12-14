@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -8,8 +9,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/monolithiclab/millstream/internal/expr"
 	millstream "github.com/monolithiclab/millstream/sdk/go"
@@ -25,8 +28,18 @@ type fetchConfig struct {
 	MaxBytes   int64             `json:"maxBytes"`
 }
 
-// fetchOutput is http-fetch's output for one item. Body is absent when the bytes went to the body artifact, and
-// on HEAD.
+// maxBytesLimit is the largest maxBytes: a body is held in memory whole.
+const maxBytesLimit = 256 << 20
+
+// maxOutput is the largest output http-fetch emits with its body inline: the SDK's protocol line limit (maxLine, 8
+// MiB, in sdk/go/millstream.go) less its emit overhead (emitOverhead, 256 bytes). A larger body goes to the artifact.
+const maxOutput = 8<<20 - 256
+
+// errTooManyRedirects stops a redirect chain; it cannot change on retry.
+var errTooManyRedirects = errors.New("stopped after 10 redirects")
+
+// fetchOutput is http-fetch's output for one item: URL is the URL fetched, after same-origin redirects. Body is
+// absent when the bytes went to the body artifact, and on HEAD.
 type fetchOutput struct {
 	URL     string            `json:"url"`
 	Status  int               `json:"status"`
@@ -37,7 +50,7 @@ type fetchOutput struct {
 // fetcher is http-fetch set up from its config, once per process.
 type fetcher struct {
 	cfg       fetchConfig
-	urlExpr   *expr.KeyExpr // nil with a literal url
+	urlExpr   *expr.StringExpr // nil with a literal url
 	client    *http.Client
 	userAgent string
 }
@@ -87,11 +100,12 @@ func newFetcher(c millstream.Context, version string) (*fetcher, error) {
 	if cfg.MaxBytes == 0 {
 		cfg.MaxBytes = 8 << 20
 	}
-	if cfg.MaxBytes < 1 {
-		return nil, fmt.Errorf("config: maxBytes %d: want at least 1", cfg.MaxBytes)
+	if cfg.MaxBytes < 1 || cfg.MaxBytes > maxBytesLimit {
+		return nil, fmt.Errorf("config: maxBytes %d: want 1 to %d", cfg.MaxBytes, maxBytesLimit)
 	}
-	f := &fetcher{cfg: cfg, client: newHTTPClient(time.Duration(cfg.TimeoutSec) * time.Second),
-		userAgent: "millstream/" + version}
+	client := newHTTPClient(time.Duration(cfg.TimeoutSec) * time.Second)
+	client.CheckRedirect = sameOrigin
+	f := &fetcher{cfg: cfg, client: client, userAgent: "millstream/" + version}
 	if cfg.URL != "" {
 		if err := checkURL(cfg.URL); err != nil {
 			return nil, fmt.Errorf("config: %w", err)
@@ -99,16 +113,29 @@ func newFetcher(c millstream.Context, version string) (*fetcher, error) {
 		return f, nil
 	}
 	var err error
-	if f.urlExpr, err = expr.CompileKey(cfg.URLExpr); err != nil {
+	if f.urlExpr, err = expr.CompileString(cfg.URLExpr); err != nil {
 		return nil, fmt.Errorf("config: urlExpr: %w", err)
 	}
 	return f, nil
 }
 
 // newHTTPClient is the client a stock action makes once per process: every request, body included, within
-// timeout. It follows up to 10 redirects, as net/http does.
+// timeout. Each caller sets its own redirect policy.
 func newHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout}
+}
+
+// sameOrigin is http-fetch's redirect policy: it follows a redirect to the first request's scheme, host and port
+// only, so the configured headers, which may hold secrets, never reach another origin. A redirect elsewhere is not
+// followed: its response is the output.
+func sameOrigin(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errTooManyRedirects
+	}
+	if req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
+		return http.ErrUseLastResponse
+	}
+	return nil
 }
 
 // checkURL accepts an absolute http or https URL.
@@ -139,13 +166,17 @@ func (f *fetcher) fetch(c millstream.Context, item any) (fetchOutput, error) {
 		err = urlErr.Err // without its own copy of the method and URL
 	}
 	if err != nil {
-		return fetchOutput{}, millstream.Retryable(fmt.Errorf("%s %s: %w", f.cfg.Method, target, err))
+		err = fmt.Errorf("%s %s: %w", f.cfg.Method, target, err)
+		if errors.Is(err, errTooManyRedirects) {
+			return fetchOutput{}, err
+		}
+		return fetchOutput{}, millstream.Retryable(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 500 {
 		return fetchOutput{}, millstream.Retryable(fmt.Errorf("%s %s: %s", f.cfg.Method, target, resp.Status))
 	}
-	out := fetchOutput{URL: target, Status: resp.StatusCode, Headers: make(map[string]string, len(resp.Header))}
+	out := fetchOutput{URL: resp.Request.URL.String(), Status: resp.StatusCode, Headers: make(map[string]string, len(resp.Header))}
 	for k, v := range resp.Header {
 		out.Headers[k] = v[0]
 	}
@@ -160,16 +191,46 @@ func (f *fetcher) fetch(c millstream.Context, item any) (fetchOutput, error) {
 		return fetchOutput{}, fmt.Errorf("%s %s: the body is over maxBytes %d", f.cfg.Method, target, f.cfg.MaxBytes)
 	}
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	switch {
-	case isText(mediaType):
-		s := string(body)
-		out.Body = &s
-	case len(body) > 0:
-		if err := attachBody(c, mediaType, body); err != nil {
-			return fetchOutput{}, err
+	if isText(mediaType) && inline(&out, body) || len(body) == 0 {
+		return out, nil
+	}
+	return out, attachBody(c, mediaType, body)
+}
+
+// inline puts body in out when it is valid UTF-8 and out still fits a protocol line, and reports whether it did.
+// The body's encoded size is bounded rather than measured: marshalling a large body only to measure it costs as
+// much as emitting it.
+func inline(out *fetchOutput, body []byte) bool {
+	if !utf8.Valid(body) {
+		return false
+	}
+	head, err := json.Marshal(out)
+	if err != nil || len(head)+len(`,"body":`)+quotedLenBound(body) > maxOutput {
+		return false
+	}
+	s := string(body)
+	out.Body = &s
+	return true
+}
+
+// quotedLenBound bounds the length of the JSON string encoding/json writes for the UTF-8 text b: quotes, and an
+// escape of up to 6 bytes for each control character, <, >, &, U+2028 and U+2029, 2 for " and \.
+func quotedLenBound(b []byte) int {
+	n := 2
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case c < 0x20 || c == '<' || c == '>' || c == '&':
+			n += 6
+		case c == '"' || c == '\\':
+			n += 2
+		case c == 0xe2 && i+2 < len(b) && b[i+1] == 0x80 && b[i+2]&^1 == 0xa8: // U+2028, U+2029
+			n += 6
+			i += 2
+		default:
+			n++
 		}
 	}
-	return out, nil
+	return n
 }
 
 // url is the literal url, or urlExpr evaluated for item.
@@ -198,10 +259,7 @@ func isText(mediaType string) bool {
 // attachBody writes body to MILLSTREAM_WORKDIR and attaches it as the artifact body, with the extension of
 // mediaType (none when unknown).
 func attachBody(c millstream.Context, mediaType string, body []byte) error {
-	name := "body"
-	if exts, _ := mime.ExtensionsByType(mediaType); len(exts) > 0 {
-		name += exts[0]
-	}
+	name := "body" + extension(mediaType)
 	workdir := os.Getenv("MILLSTREAM_WORKDIR")
 	if workdir == "" {
 		return fmt.Errorf("artifact %s: MILLSTREAM_WORKDIR is not set", name)
@@ -218,4 +276,17 @@ func attachBody(c millstream.Context, mediaType string, body []byte) error {
 		return fmt.Errorf("artifact %s: %w", name, err)
 	}
 	return c.Artifact(name, file.Name())
+}
+
+// extension is mediaType's file extension, "" when unknown. mime.ExtensionsByType lists them sorted, the host's
+// mime.types included (text/html gives .ehtml first on macOS), so the subtype's own extension wins when listed.
+func extension(mediaType string) string {
+	exts, _ := mime.ExtensionsByType(mediaType)
+	if len(exts) == 0 {
+		return ""
+	}
+	if _, sub, ok := strings.Cut(mediaType, "/"); ok && slices.Contains(exts, "."+sub) {
+		return "." + sub
+	}
+	return exts[0]
 }

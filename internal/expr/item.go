@@ -99,6 +99,38 @@ func (e *KeyExpr) Eval(item any, env Envelope, vars map[string]any, run Run) (st
 	return splice(v)
 }
 
+// StringExpr is a compiled per-item expression computing a string, such as http-fetch's urlExpr.
+type StringExpr struct {
+	src string
+	prg cel.Program
+}
+
+// CompileString compiles a per-item string expression over item, envelope, vars and run.
+func CompileString(expr string) (*StringExpr, error) {
+	ast, prg, err := compileItemEnv(itemEnv, expr)
+	if err != nil {
+		return nil, err
+	}
+	if t := ast.OutputType(); !t.IsExactType(cel.StringType) && !t.IsExactType(cel.DynType) {
+		return nil, fmt.Errorf("compile %q: must evaluate to a string, not %s", expr, t)
+	}
+	return &StringExpr{src: expr, prg: prg}, nil
+}
+
+// Eval computes the string of one item. A result of another type, a runtime error or a cost limit breach
+// (ErrCostLimit) is an error.
+func (e *StringExpr) Eval(item any, env Envelope, vars map[string]any, run Run) (string, error) {
+	out, err := evalItem(e.src, e.prg, item, env, vars, run)
+	if err != nil {
+		return "", err
+	}
+	s, ok := out.(types.String)
+	if !ok {
+		return "", fmt.Errorf("evaluate %q: want a string, got %s", e.src, out.Type())
+	}
+	return string(s), nil
+}
+
 func evalItem(src string, prg cel.Program, item any, env Envelope, vars map[string]any, run Run) (ref.Val, error) {
 	out, _, err := prg.Eval(map[string]any{
 		varItem:     item,

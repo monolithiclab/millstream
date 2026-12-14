@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"encoding/json"
 	"flag"
 	"net/http"
 	"net/http/httptest"
@@ -38,11 +39,14 @@ func reply(status int, contentType, body string) http.HandlerFunc {
 	}
 }
 
+// serverHost matches an httptest server's host and port.
+var serverHost = regexp.MustCompile(`127\.0\.0\.1:[0-9]+`)
+
 // tempPath matches the file http-fetch writes a body artifact to.
 var tempPath = regexp.MustCompile(`"path":"http-fetch-[0-9]+"`)
 
 // runFetch drives http-fetch through the SDK's protocol loop with config (JSON, %s replaced by base) and one item
-// per payload, and checks the transcript, base replaced by SERVER (its host:port by HOST), against testdata/http-fetch/<test>.golden.
+// per payload, and checks the transcript, base replaced by SERVER (any other server's host:port by HOST), against testdata/http-fetch/<test>.golden.
 func runFetch(t *testing.T, base, config string, payloads ...string) {
 	t.Helper()
 	config = strings.ReplaceAll(config, "%s", base)
@@ -60,8 +64,8 @@ func runFetch(t *testing.T, base, config string, payloads ...string) {
 	got := tempPath.ReplaceAllString(out.String(), `"path":"BODY"`)
 	if base != "" {
 		got = strings.ReplaceAll(got, base, "SERVER")
-		got = strings.ReplaceAll(got, strings.TrimPrefix(base, "http://"), "HOST")
 	}
+	got = serverHost.ReplaceAllString(got, "HOST")
 	golden := filepath.Join("testdata", "http-fetch", strings.ReplaceAll(strings.TrimPrefix(t.Name(), "Test_httpFetch"), "/", "-")+".golden")
 	if *update {
 		if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
@@ -159,13 +163,67 @@ func Test_httpFetchTooBig(t *testing.T) {
 	runFetch(t, srv.URL, `{"url":"%s/big","maxBytes":10}`, `{}`)
 }
 
-// Test_httpFetchBadUrlExpr: a urlExpr giving an int, or an ftp:// URL, is a non-retryable error and no request.
+// Test_httpFetchBadUrlExpr: a urlExpr giving an int, the server's own URL as ftp://, or a relative URL is a
+// non-retryable error, and no request reaches the server.
 func Test_httpFetchBadUrlExpr(t *testing.T) {
 	t.Parallel()
 	srv, hits := fetchServer(t, reply(http.StatusOK, "text/plain", ""))
-	runFetch(t, "", `{"urlExpr":"item.url"}`, `{"url":7}`, `{"url":"ftp://example.com/L1"}`, `{"url":"/listings"}`)
+	ftp := "ftp" + strings.TrimPrefix(srv.URL, "http")
+	runFetch(t, srv.URL, `{"urlExpr":"item.url"}`, `{"url":7}`, `{"url":"`+ftp+`/L1"}`, `{"url":"/listings"}`)
 	if n := hits.Load(); n != 0 {
 		t.Errorf("%s got %d requests", srv.URL, n)
+	}
+}
+
+// Test_httpFetchRedirect: a redirect within the origin is followed, and the output names the final URL; one to
+// another origin is not: its 302 is the output, and the other server sees no request (nor the headers).
+func Test_httpFetchRedirect(t *testing.T) {
+	t.Parallel()
+	other, otherHits := fetchServer(t, reply(http.StatusOK, "text/plain", "elsewhere"))
+	srv, _ := fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/same":
+			http.Redirect(w, r, "/page", http.StatusFound)
+		case "/away":
+			w.Header().Set("Location", other.URL+"/page")
+			w.WriteHeader(http.StatusFound)
+		default:
+			reply(http.StatusOK, "text/plain", r.Header.Get("X-Api-Key"))(w, r)
+		}
+	})
+	runFetch(t, srv.URL, `{"urlExpr":"'%s' + item.path","headers":{"X-Api-Key":"k"}}`, `{"path":"/same"}`,
+		`{"path":"/away"}`)
+	if n := otherHits.Load(); n != 0 {
+		t.Errorf("the other origin got %d requests", n)
+	}
+}
+
+// Test_httpFetchLoop: a redirect loop stops after 10 redirects, not retryably.
+func Test_httpFetchLoop(t *testing.T) {
+	t.Parallel()
+	srv, _ := fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/loop", http.StatusFound)
+	})
+	runFetch(t, srv.URL, `{"url":"%s/loop"}`, `{}`)
+}
+
+// Test_httpFetchArtifactText: a text body that is not UTF-8, or whose output would not fit a protocol line, is the
+// artifact body, as a binary body is.
+func Test_httpFetchArtifactText(t *testing.T) {
+	workdir := t.TempDir()
+	t.Setenv("MILLSTREAM_WORKDIR", workdir)
+	big := strings.Repeat("<", maxOutput/6+1) // each < is escaped as \u003c
+	srv, _ := fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/latin1" {
+			reply(http.StatusOK, "text/html; charset=iso-8859-1", "Ch\xe2teau")(w, r)
+			return
+		}
+		reply(http.StatusOK, "text/html", big)(w, r)
+	})
+	runFetch(t, srv.URL, `{"urlExpr":"'%s' + item.path"}`, `{"path":"/latin1"}`, `{"path":"/big"}`)
+	files, err := filepath.Glob(filepath.Join(workdir, "http-fetch-*"))
+	if err != nil || len(files) != 2 {
+		t.Fatalf("files %v, %v", files, err)
 	}
 }
 
@@ -185,5 +243,22 @@ func Test_httpFetchConfig(t *testing.T) {
 			t.Parallel()
 			runFetch(t, "", tt.config, `{}`, `{}`)
 		})
+	}
+}
+
+// Test_quotedLenBound: the bound is never below what encoding/json writes, and exact where every byte escapes the
+// same way.
+func Test_quotedLenBound(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"", "plain", "<a href=\"x\">&amp;</a>", "line\n\ttab\x01", "back\\slash",
+		"Château    € \U0001F3E0", "<<<<"} {
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := quotedLenBound([]byte(s))
+		if exact := s == "plain" || s == "<<<<"; got < len(b) || exact && got != len(b) {
+			t.Errorf("quotedLenBound(%q) = %d, encoded %d", s, got, len(b))
+		}
 	}
 }

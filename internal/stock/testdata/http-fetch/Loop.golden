@@ -1,0 +1,2 @@
+{"type":"ready"}
+{"type":"error","delivery":"dl_1","message":"GET SERVER/loop: stopped after 10 redirects","retryable":false}

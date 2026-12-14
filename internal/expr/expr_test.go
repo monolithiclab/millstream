@@ -186,6 +186,28 @@ func TestItemExpr(t *testing.T) {
 	}
 }
 
+// TestStringExpr: a string expression computes a string per item; a result known not to be a string fails to
+// compile, one found at run time fails to evaluate.
+func TestStringExpr(t *testing.T) {
+	t.Parallel()
+	e, err := CompileString("'https://example.com/listings/' + item.id + '?a=' + string(envelope.attempt)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.Eval(map[string]any{"id": "L1"}, Envelope{Attempt: 2}, nil, Run{}); err != nil ||
+		got != "https://example.com/listings/L1?a=2" {
+		t.Errorf("Eval = %q, %v", got, err)
+	}
+	if _, err := CompileString("1 + 2"); err == nil || !strings.Contains(err.Error(), "must evaluate to a string, not int") {
+		t.Errorf("CompileString(1 + 2) = %v", err)
+	}
+	e, _ = CompileString("item.url")
+	if _, err := e.Eval(map[string]any{"url": int64(7)}, Envelope{}, nil, Run{}); err == nil ||
+		!strings.Contains(err.Error(), `evaluate "item.url": want a string, got int`) {
+		t.Errorf("Eval(int) = %v", err)
+	}
+}
+
 func TestCompileErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
