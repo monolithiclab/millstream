@@ -1,9 +1,21 @@
-# Appends each item's payload to a file and emits nothing (M6 spec section 2). Built into the binary and run as
-# "millstream action sink-file": its version is the binary's.
+# Writes each item's payload to a file and emits nothing (M6 spec section 2). Built into the binary and run as
+# "millstream action sink-file": its version is the binary's. path is absolute because a stock action's working
+# directory is its scratch MILLSTREAM_WORKDIR, emptied before each delivery; its parent directory must exist.
+# jsonl appends one line per item and syncs it; json keeps a valid array, rewritten through a temporary file.
 name: millstream/sink-file
-description: Appends each item's payload to a file
+description: Writes each item's payload to a file, as JSON lines or a JSON array
 kind: exec
 effects: external
 input: {}
-config: { type: object }
+config:
+  type: object
+  properties:
+    path:
+      type: string
+      minLength: 1
+      pattern: ^/
+      description: The file to write, an absolute path whose parent directory exists
+    format: { enum: [jsonl, json] }
+  required: [path]
+  additionalProperties: false
 runtime: { exec: { command: [millstream, action, sink-file] } }

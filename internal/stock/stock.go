@@ -29,7 +29,7 @@ var manifests embed.FS
 // handlers makes each stock action's handler for the binary's version.
 var handlers = map[string]func(version string) millstream.Handler{
 	"http-fetch":   newHTTPFetch,
-	"sink-file":    notImplemented("sink-file"),
+	"sink-file":    newSinkFile,
 	"sink-webhook": notImplemented("sink-webhook"),
 }
 

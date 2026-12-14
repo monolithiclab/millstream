@@ -1,0 +1,146 @@
+package stock
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	millstream "github.com/monolithiclab/millstream/sdk/go"
+)
+
+// runSink drives sink-file through the SDK's protocol loop with config (JSON, %s replaced by path) and one item per
+// payload, and returns the transcript's lines.
+func runSink(t *testing.T, path, config string, payloads ...string) []string {
+	t.Helper()
+	config = strings.ReplaceAll(config, "%s", filepath.ToSlash(path))
+	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/sink-file","config":` + config + `,"vars":{}}`}
+	for i, p := range payloads {
+		lines = append(lines, `{"type":"item","delivery":"dl_`+string(rune('1'+i))+`","id":"it_1","key":"k","payload":`+p+`,"attempt":1}`)
+	}
+	var out strings.Builder
+	if err := millstream.RunWithIO(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, newSinkFile("1.2.3")); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(out.String()), "\n")
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path) // #nosec G304 -- test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// wantDone checks the transcript is ready plus one done per delivery, with no outputs.
+func wantDone(t *testing.T, got []string, n int) {
+	t.Helper()
+	if len(got) != n+1 || got[0] != `{"type":"ready"}` {
+		t.Fatalf("transcript %q", got)
+	}
+	for _, l := range got[1:] {
+		if !strings.Contains(l, `"type":"done"`) || strings.Contains(l, `"type":"output"`) {
+			t.Errorf("line %s", l)
+		}
+	}
+}
+
+// Test_sinkFileJSONL: each item is one line, in order, with no outputs.
+func Test_sinkFileJSONL(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "out.jsonl")
+	wantDone(t, runSink(t, path, `{"path":"%s"}`, `{"id":"L1"}`, `{"id": "L2", "price": 2}`, `"L3"`), 3)
+	if got, want := readFile(t, path), "{\"id\":\"L1\"}\n{\"id\":\"L2\",\"price\":2}\n\"L3\"\n"; got != want {
+		t.Errorf("file %q, want %q", got, want)
+	}
+}
+
+// Test_sinkFileJSON: the file is a valid array of the items, in order, and no temporary file is left behind.
+func Test_sinkFileJSON(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "out.json")
+	wantDone(t, runSink(t, path, `{"path":"%s","format":"json"}`, `{"id":"L1"}`, `{"id":"L2"}`, `3`), 3)
+	var got []json.RawMessage
+	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil || len(got) != 3 || string(got[1]) != `{"id":"L2"}` {
+		t.Errorf("file %q, %v", readFile(t, path), err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Errorf("directory %v, %v", entries, err)
+	}
+}
+
+// Test_sinkFileRetryAppends: the same delivery twice writes the line twice: at-least-once means duplicates, never loss.
+func Test_sinkFileRetryAppends(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "out.jsonl")
+	for range 2 {
+		wantDone(t, runSink(t, path, `{"path":"%s"}`, `{"id":"L1"}`), 1)
+	}
+	if got, want := readFile(t, path), "{\"id\":\"L1\"}\n{\"id\":\"L1\"}\n"; got != want {
+		t.Errorf("file %q, want %q", got, want)
+	}
+}
+
+// Test_sinkFileMissingDir: the error names the path, is not retryable, and no directory is created, in both formats.
+func Test_sinkFileMissingDir(t *testing.T) {
+	t.Parallel()
+	for _, format := range []string{"jsonl", "json"} {
+		root := t.TempDir()
+		path := filepath.Join(root, "out", "x.json")
+		got := runSink(t, path, `{"path":"%s","format":"`+format+`"}`, `{}`)
+		if len(got) != 2 || !strings.Contains(got[1], `"retryable":false`) || !strings.Contains(got[1], "out/x.json") {
+			t.Errorf("%s: transcript %q", format, got)
+		}
+		if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+			t.Errorf("%s: root holds %v, %v", format, entries, err)
+		}
+	}
+}
+
+// Test_sinkFileRelativePath: a relative path is a config error, as the working directory is wiped before each delivery.
+func Test_sinkFileRelativePath(t *testing.T) {
+	t.Parallel()
+	got := runSink(t, "out/x.jsonl", `{"path":"%s"}`, `{}`, `{}`)
+	for _, l := range got[1:] {
+		if !strings.Contains(l, `"retryable":false`) || !strings.Contains(l, `path \"out/x.jsonl\": must be absolute`) {
+			t.Errorf("line %s", l)
+		}
+	}
+}
+
+// Test_sinkFileBadFormat: a bad format, a missing path or a wrong type fails every delivery, not retryably.
+func Test_sinkFileBadFormat(t *testing.T) {
+	t.Parallel()
+	for name, config := range map[string]string{
+		"format": `{"path":"%s","format":"csv"}`,
+		"path":   `{}`,
+		"type":   `{"path":3}`,
+	} {
+		got := runSink(t, filepath.Join(t.TempDir(), "o"), config, `{}`, `{}`)
+		if len(got) != 3 {
+			t.Fatalf("%s: transcript %q", name, got)
+		}
+		for _, l := range got[1:] {
+			if !strings.Contains(l, `"retryable":false`) || !strings.Contains(l, "config") {
+				t.Errorf("%s: line %s", name, l)
+			}
+		}
+	}
+}
+
+// Test_sinkFileNotArray: a json file that holds something else is not overwritten.
+func Test_sinkFileNotArray(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "out.json")
+	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := runSink(t, path, `{"path":"%s","format":"json"}`, `{}`)
+	if !strings.Contains(got[1], `"retryable":false`) || readFile(t, path) != "hello" {
+		t.Errorf("transcript %q, file %q", got, readFile(t, path))
+	}
+}
