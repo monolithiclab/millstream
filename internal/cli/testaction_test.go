@@ -46,7 +46,8 @@ func Test_testActionFake(t *testing.T) {
 	}
 }
 
-// Test_testActionUsage: what test action cannot run exits 2, an unreadable fixture 1.
+// Test_testActionUsage: what test action cannot run exits 2, an unreadable fixture 1; a stock action, which has no
+// fixtures, runs only --conformance, and an unknown one lists the stock actions.
 func Test_testActionUsage(t *testing.T) {
 	t.Parallel()
 	fake := filepath.Join(sharedPackage(t, "run"), "actions", "fake")
@@ -61,8 +62,11 @@ func Test_testActionUsage(t *testing.T) {
 	}
 	testAction := func(c TestActionCmd) TestActionCmd { c.HarnessMode, c.Timeout = "replay", 5*time.Second; return c }
 	(&state{t: t}).checkRefusals(t, nil, []refusal{
-		{testAction(TestActionCmd{Dir: fake}), true, "no test case in"},
-		{testAction(TestActionCmd{Dir: fake, Package: bad}), true, "is not inside the package"},
-		{testAction(TestActionCmd{Dir: filepath.Join(bad, "tests")}), false, "action.yaml in the package"},
+		{testAction(TestActionCmd{Action: fake}), true, "no test case in"},
+		{testAction(TestActionCmd{Action: fake, Package: bad}), true, "is not inside the package"},
+		{testAction(TestActionCmd{Action: filepath.Join(bad, "tests")}), false, "action.yaml in the package"},
+		{testAction(TestActionCmd{Action: "millstream/http-fetch"}), true, "only --conformance tests it"},
+		{testAction(TestActionCmd{Action: "millstream/nope", Conformance: true}), false,
+			"want one of http-fetch, sink-file, sink-webhook"},
 	})
 }

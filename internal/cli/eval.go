@@ -103,20 +103,29 @@ func harnessDir(mode, dir, action, rel string) string {
 // holding a pipeline file, for running it as eval does. With standalone, an action without a package above runs as
 // a lone action (pipeline.LoadAction), which serves exec and container actions; an agent reads its package.
 func actionOptions(rt *Runtime, dir, pkgDir string, standalone bool) (eval.Options, error) {
-	env, err := environment(rt)
+	pkg, ref, err := actionPackage(dir, pkgDir, standalone)
 	if err != nil {
 		return eval.Options{}, err
 	}
-	pkg, ref, err := actionPackage(dir, pkgDir, standalone)
+	opts, err := refOptions(rt, pkg, ref)
+	if err != nil {
+		return eval.Options{}, err
+	}
+	if opts.Action.Kind == pipeline.KindAgent && pkg.PipelineFile == "" {
+		return eval.Options{}, usageError(fmt.Sprintf("agent action %s runs in its package: name it with --package", dir))
+	}
+	return opts, nil
+}
+
+// refOptions resolves the action reference ref in pkg as the engine does, for running it as eval does.
+func refOptions(rt *Runtime, pkg *pipeline.Package, ref string) (eval.Options, error) {
+	env, err := environment(rt)
 	if err != nil {
 		return eval.Options{}, err
 	}
 	act, err := resolver(rt, env, false).Resolve(pkg, ref)
 	if err != nil {
 		return eval.Options{}, err
-	}
-	if act.Kind == pipeline.KindAgent && pkg.PipelineFile == "" {
-		return eval.Options{}, usageError(fmt.Sprintf("agent action %s runs in its package: name it with --package", dir))
 	}
 	opts := eval.Options{
 		Package: pkg, Action: act, Ref: ref, Env: env.SecretEnvLookup(pkg.Pipeline.Name, rt.Env),

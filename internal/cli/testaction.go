@@ -22,7 +22,7 @@ import (
 
 // TestActionCmd is "millstream test action".
 type TestActionCmd struct {
-	Dir         string        `arg:"" type:"path" help:"The action directory, holding tests/*.yaml."`
+	Action      string        `arg:"" help:"The action directory, holding tests/*.yaml, or a stock action, millstream/<name>, which only --conformance tests."`
 	Package     string        `type:"path" help:"The package directory (default: the nearest directory above the action holding pipeline.yaml; without one, the action runs alone, unless it is an agent)."`
 	HarnessMode string        `name:"harness-mode" enum:"replay,record,live" default:"replay" help:"Harness mode of an agent action's calls: replay, record or live."`
 	HarnessDir  string        `name:"harness-dir" type:"path" help:"Recordings directory (default: <action>/tests/recordings)."`
@@ -59,12 +59,19 @@ type actionTest struct {
 // error with its retryability. It prints PASS or FAIL per fixture, with a diff on a mismatch, and fails when any
 // fixture fails. With --conformance it runs the protocol conformance suite instead.
 func (c TestActionCmd) Run(rt *Runtime) error {
-	opts, err := actionOptions(rt, c.Dir, c.Package, true)
+	if strings.HasPrefix(c.Action, pipeline.StockNamespace+"/") {
+		return c.stock(rt)
+	}
+	dir, err := filepath.Abs(c.Action)
 	if err != nil {
 		return err
 	}
-	opts.Mode, opts.Dir = c.HarnessMode, harnessDir(c.HarnessMode, c.HarnessDir, c.Dir, actionRecordingsDir)
-	tests, err := loadActionTests(c.Dir)
+	opts, err := actionOptions(rt, dir, c.Package, true)
+	if err != nil {
+		return err
+	}
+	opts.Mode, opts.Dir = c.HarnessMode, harnessDir(c.HarnessMode, c.HarnessDir, dir, actionRecordingsDir)
+	tests, err := loadActionTests(dir)
 	if err != nil {
 		return err
 	}
@@ -72,7 +79,7 @@ func (c TestActionCmd) Run(rt *Runtime) error {
 		return c.conformance(rt, opts, tests)
 	}
 	if len(tests) == 0 {
-		return usageError(fmt.Sprintf("no test case in %s", filepath.Join(c.Dir, actionTestsDir, "*.yaml")))
+		return usageError(fmt.Sprintf("no test case in %s", filepath.Join(dir, actionTestsDir, "*.yaml")))
 	}
 	failed := 0
 	for _, tc := range tests {
@@ -95,6 +102,21 @@ func (c TestActionCmd) Run(rt *Runtime) error {
 		return errFailed
 	}
 	return nil
+}
+
+// stock runs the conformance suite against the stock action c.Action names, which has no directory and so no
+// fixtures: the suite sends an empty config and an input made from its input schema.
+func (c TestActionCmd) stock(rt *Runtime) error {
+	if !c.Conformance {
+		return usageError(fmt.Sprintf("%s is a stock action: it has no fixtures, so only --conformance tests it",
+			c.Action))
+	}
+	opts, err := refOptions(rt, &pipeline.Package{Pipeline: &pipeline.Pipeline{}, Files: map[string][]byte{}},
+		c.Action)
+	if err != nil {
+		return err
+	}
+	return c.conformance(rt, opts, nil)
 }
 
 // loadActionTests reads the fixtures of the action directory dir, by file name; a fixture's name defaults to its
@@ -233,7 +255,7 @@ func (c TestActionCmd) conformance(rt *Runtime, opts eval.Options, tests []actio
 	a := opts.Action
 	if a.Kind != pipeline.KindExec && a.Kind != pipeline.KindContainer {
 		return usageError(fmt.Sprintf("action %s is of kind %s: the conformance suite runs exec and container actions",
-			c.Dir, a.Kind))
+			c.Action, a.Kind))
 	}
 	input := conformance.MinimalInput(a.Input)
 	var config, vars map[string]any
@@ -252,7 +274,7 @@ func (c TestActionCmd) conformance(rt *Runtime, opts eval.Options, tests []actio
 	}
 	launcher, ok := opts.Launchers[a.Kind]
 	if !ok {
-		return fmt.Errorf("action %s is of kind %s: no runtime for it here", c.Dir, a.Kind)
+		return fmt.Errorf("action %s is of kind %s: no runtime for it here", c.Action, a.Kind)
 	}
 	results := conformance.Run(rt.Ctx, conformance.Target{
 		Spec: eval.ProcessSpec(opts, config, vars), Launcher: launcher, Input: input, ConfigSchema: a.Config,

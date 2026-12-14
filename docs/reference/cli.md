@@ -155,12 +155,12 @@ millstream test pipeline [<dir>] [flags]
 Run an action's tests/*.yaml against golden outputs, or the protocol conformance suite.
 
 ```
-millstream test action <dir> [flags]
+millstream test action <action> [flags]
 ```
 
 | Argument | Help |
 | --- | --- |
-| `<dir>` | The action directory, holding tests/*.yaml. |
+| `<action>` | The action directory, holding tests/*.yaml, or a stock action, millstream/<name>, which only --conformance tests. |
 
 | Flag | Help |
 | --- | --- |
