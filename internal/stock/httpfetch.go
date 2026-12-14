@@ -257,7 +257,7 @@ func isText(mediaType string) bool {
 }
 
 // attachBody writes body to MILLSTREAM_WORKDIR and attaches it as the artifact body, with the extension of
-// mediaType (none when unknown).
+// mediaType (none when unknown). A failed write, such as a full disk, is retryable, as sink-file's are.
 func attachBody(c millstream.Context, mediaType string, body []byte) error {
 	name := "body" + extension(mediaType)
 	workdir := os.Getenv("MILLSTREAM_WORKDIR")
@@ -266,14 +266,14 @@ func attachBody(c millstream.Context, mediaType string, body []byte) error {
 	}
 	file, err := os.CreateTemp(workdir, "http-fetch-")
 	if err != nil {
-		return fmt.Errorf("artifact %s: %w", name, err)
+		return millstream.Retryable(fmt.Errorf("artifact %s: %w", name, err))
 	}
 	_, err = file.Write(body)
 	if cerr := file.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("artifact %s: %w", name, err)
+		return millstream.Retryable(fmt.Errorf("artifact %s: %w", name, err))
 	}
 	return c.Artifact(name, file.Name())
 }

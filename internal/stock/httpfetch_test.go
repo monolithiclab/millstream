@@ -42,8 +42,11 @@ func reply(status int, contentType, body string) http.HandlerFunc {
 // serverHost matches an httptest server's host and port.
 var serverHost = regexp.MustCompile(`127\.0\.0\.1:[0-9]+`)
 
-// tempPath matches the file http-fetch writes a body artifact to.
-var tempPath = regexp.MustCompile(`"path":"http-fetch-[0-9]+"`)
+// tempPath matches the file http-fetch writes a body artifact to, and tempName its random name in an error.
+var (
+	tempPath = regexp.MustCompile(`"path":"http-fetch-[0-9]+"`)
+	tempName = regexp.MustCompile(`http-fetch-[0-9]+`)
+)
 
 // runFetch drives http-fetch through runGolden.
 func runFetch(t *testing.T, base, config string, payloads ...string) {
@@ -70,6 +73,7 @@ func runGolden(t *testing.T, name, prefix string, h millstream.Handler, base, co
 		t.Fatal(err)
 	}
 	got := tempPath.ReplaceAllString(out.String(), `"path":"BODY"`)
+	got = tempName.ReplaceAllString(got, "http-fetch-N")
 	if base != "" {
 		got = strings.ReplaceAll(got, base, "SERVER")
 	}
@@ -125,6 +129,14 @@ func Test_httpFetchBinary(t *testing.T) {
 	if b, err := os.ReadFile(files[0]); err != nil || string(b) != "\x89PNG" { // #nosec G304 -- test file
 		t.Errorf("artifact %q, %v", b, err)
 	}
+}
+
+// Test_httpFetchArtifactRetryable: a body artifact that cannot be written, here for a missing working directory, is
+// a retryable error, as a full disk would be.
+func Test_httpFetchArtifactRetryable(t *testing.T) {
+	t.Setenv("MILLSTREAM_WORKDIR", filepath.Join("testdata", "missing"))
+	srv, _ := fetchServer(t, reply(http.StatusOK, "image/png", "\x89PNG"))
+	runFetch(t, srv.URL, `{"url":"%s/photo"}`, `{}`)
 }
 
 // Test_httpFetchHead: HEAD outputs the status and headers, with no body and no artifact.

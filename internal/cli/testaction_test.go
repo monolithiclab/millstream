@@ -68,5 +68,22 @@ func Test_testActionUsage(t *testing.T) {
 		{testAction(TestActionCmd{Action: "millstream/http-fetch"}), true, "only --conformance tests it"},
 		{testAction(TestActionCmd{Action: "millstream/nope", Conformance: true}), false,
 			"want one of http-fetch, sink-file, sink-webhook"},
+		{testAction(TestActionCmd{Action: "millstream/http-fetch", Conformance: true, HarnessDir: bad}), true,
+			"do not apply to it"},
 	})
+}
+
+// Test_isStockRef: millstream/<name> is a stock reference unless a directory sits at that path.
+func Test_isStockRef(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "millstream", "x"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	for arg, want := range map[string]bool{"millstream/http-fetch": true, "millstream/x": false, "./millstream/x": false,
+		"actions/x": false} {
+		if got := isStockRef(arg); got != want {
+			t.Errorf("isStockRef(%q) = %t, want %t", arg, got, want)
+		}
+	}
 }

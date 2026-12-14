@@ -61,7 +61,7 @@ fetch:
 | Outcome | When |
 | --- | --- |
 | Done | Any status under 500, redirects to another origin and 4xx included |
-| Retryable | A 5xx, a network error or a timeout, a body cut short |
+| Retryable | A 5xx, a network error or a timeout, a body cut short, a failed write of the `body` artifact |
 | Non-retryable | A config error, a `urlExpr` that fails or gives no valid URL, a body over `maxBytes`, more than ten redirects |
 
 ## millstream/sink-file
@@ -79,7 +79,8 @@ one file must hold every item. `${run.id}` in the path gives each run its own fi
 
 `jsonl` appends the item as one line and syncs it before answering. `json` rewrites the whole file through a temporary
 file for each item to keep it a valid array, so it suits small outputs; use `jsonl` for large runs. Writers serialise
-on a `<path>.lock` sidecar, which is never removed, and a torn last line left by a crash is repaired by the next write.
+on a `<path>.lock` sidecar, which is never removed. A torn last line left by a crash stays in the file: the next
+write starts on a new line, so it never swallows the next item, and a reader skips a line that does not parse.
 A retry after a crash may write an item twice, never lose one (at-least-once delivery).
 
 ```yaml

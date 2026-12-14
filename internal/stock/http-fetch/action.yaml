@@ -3,7 +3,7 @@
 # and run as "millstream action http-fetch": its version is the binary's. A text or JSON body is the output's body;
 # any other, or one that is not UTF-8 or too large for a protocol line, is the artifact body, with its content type's
 # extension. Redirects are followed within the first URL's origin only, so the headers never reach another host; a
-# redirect elsewhere is an output, like a 4xx. A 5xx or a network error is retryable.
+# redirect elsewhere is an output, like a 4xx. A 5xx, a network error or a failed artifact write is retryable.
 name: millstream/http-fetch
 description: Fetches a URL for each item, with GET or HEAD, and outputs the response
 kind: exec

@@ -223,8 +223,10 @@ whatever it computes. It starts the action's process itself, with a temporary `M
 lines of its stdout and reports each check as passed, failed (with the reason) or skipped (when a check it needs
 failed). The item's payload, config and vars come from the action's first `tests/*.yaml` fixture, else the payload is
 a minimal value of the input schema: its required properties, each empty, zero or its first enum value. In place of
-`<dir>`, a stock action's reference (`millstream/http-fetch`) runs the suite against it with an empty config: a
-stock action has no fixtures, so `--conformance` is the only test it takes.
+`<dir>`, a stock action's reference (`millstream/http-fetch`) runs the suite against it: a stock action has no
+fixtures, so `--conformance` is the only test it takes. The suite then sends an empty config, so each item is answered
+with a config error, and it checks the framing and the lifecycle, not the outputs, which the stock actions' own
+transcript tests cover.
 
 | Check | Passes when |
 | --- | --- |

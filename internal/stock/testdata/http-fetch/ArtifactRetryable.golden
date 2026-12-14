@@ -1,0 +1,2 @@
+{"type":"ready"}
+{"type":"error","delivery":"dl_1","message":"artifact body.png: open testdata/missing/http-fetch-N: no such file or directory","retryable":true}

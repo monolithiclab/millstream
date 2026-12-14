@@ -14,6 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/monolithiclab/millstream/internal/agent"
 	"github.com/monolithiclab/millstream/internal/conformance"
 	"github.com/monolithiclab/millstream/internal/eval"
 	"github.com/monolithiclab/millstream/internal/pipeline"
@@ -59,7 +60,7 @@ type actionTest struct {
 // error with its retryability. It prints PASS or FAIL per fixture, with a diff on a mismatch, and fails when any
 // fixture fails. With --conformance it runs the protocol conformance suite instead.
 func (c TestActionCmd) Run(rt *Runtime) error {
-	if strings.HasPrefix(c.Action, pipeline.StockNamespace+"/") {
+	if isStockRef(c.Action) {
 		return c.stock(rt)
 	}
 	dir, err := filepath.Abs(c.Action)
@@ -104,12 +105,26 @@ func (c TestActionCmd) Run(rt *Runtime) error {
 	return nil
 }
 
+// isStockRef reports whether the argument arg names a stock action, millstream/<name>: a directory at that path
+// wins.
+func isStockRef(arg string) bool {
+	if !strings.HasPrefix(arg, pipeline.StockNamespace+"/") {
+		return false
+	}
+	fi, err := os.Stat(arg)
+	return err != nil || !fi.IsDir()
+}
+
 // stock runs the conformance suite against the stock action c.Action names, which has no directory and so no
 // fixtures: the suite sends an empty config and an input made from its input schema.
 func (c TestActionCmd) stock(rt *Runtime) error {
-	if !c.Conformance {
+	switch {
+	case !c.Conformance:
 		return usageError(fmt.Sprintf("%s is a stock action: it has no fixtures, so only --conformance tests it",
 			c.Action))
+	case c.Package != "", c.HarnessMode != agent.ModeReplay, c.HarnessDir != "":
+		return usageError(fmt.Sprintf("%s is a stock action: --package, --harness-mode and --harness-dir do not "+
+			"apply to it", c.Action))
 	}
 	opts, err := refOptions(rt, &pipeline.Package{Pipeline: &pipeline.Pipeline{}, Files: map[string][]byte{}},
 		c.Action)
