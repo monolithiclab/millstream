@@ -105,7 +105,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       # Installs cosign v3, whose sign-blob requires --bundle; .goreleaser.yaml's
       # signs: block writes SHA256SUMS.sigstore.json accordingly.
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       # GoReleaser and syft come from tools/release/go.mod (make release-tools), not goreleaser-action or
       # download-syft: what builds and signs a release changes only with a commit.
       - run: make release
@@ -145,7 +145,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Version and prerelease
         run: |
           set -euo pipefail
