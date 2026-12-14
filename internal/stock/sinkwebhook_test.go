@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	millstream "github.com/monolithiclab/millstream/sdk/go"
 )
 
 // hook is a request a webhook server received.
@@ -106,8 +108,8 @@ func Test_sinkWebhookBodyText(t *testing.T) {
 	wantHook(t, got[0], "text/plain; charset=utf-8", "Listing L1")
 }
 
-// Test_sinkWebhookRetryable: a 429 and a 5xx are retryable, their message carrying the start of the response body,
-// cut to whole characters; so is a server that is gone.
+// Test_sinkWebhookRetryable: a 429 and a 5xx are retryable, their message naming the status only; so is a server
+// that is gone.
 func Test_sinkWebhookRetryable(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -117,7 +119,7 @@ func Test_sinkWebhookRetryable(t *testing.T) {
 		status := statuses[0]
 		statuses = statuses[1:]
 		mu.Unlock()
-		reply(status, "text/plain", "slow down!\n"+strings.Repeat("é", 200))(w, r)
+		reply(status, "text/plain", "slow down")(w, r)
 	})
 	runWebhook(t, srv.URL, `{"url":"%s/hook"}`, `{"id":"L1"}`, `{"id":"L1"}`)
 	gone := httptest.NewServer(http.NotFoundHandler())
@@ -143,16 +145,41 @@ func Test_sinkWebhookNoRedirect(t *testing.T) {
 }
 
 // Test_sinkWebhookSecretNotInError: a 4xx is a non-retryable failure whose message names the method, URL and
-// status, never a header value.
+// status only: a receiver echoing the request's headers in its body leaks no part of a secret into it.
 func Test_sinkWebhookSecretNotInError(t *testing.T) {
 	t.Parallel()
-	srv := newHookServer(t, reply(http.StatusBadRequest, "application/json", `{"error":"bad listing"}`))
-	out := runWebhook(t, srv.URL, `{"url":"%s/hook","headers":{"Authorization":"Bearer s3cret-value"}}`, `{"id":"L1"}`)
-	if got := srv.received(); len(got) != 1 || got[0].header.Get("Authorization") != "Bearer s3cret-value" {
+	const token = "s3cret-value-0123456789abcdef"
+	srv := newHookServer(t, func(w http.ResponseWriter, r *http.Request) {
+		reply(http.StatusBadRequest, "application/json",
+			`{"padding":"`+strings.Repeat("x", 240)+`","headers":{"Authorization":"`+r.Header.Get("Authorization")+`"}}`)(w, r)
+	})
+	out := runWebhook(t, srv.URL, `{"url":"%s/hook","headers":{"Authorization":"Bearer `+token+`"}}`, `{"id":"L1"}`)
+	if got := srv.received(); len(got) != 1 || got[0].header.Get("Authorization") != "Bearer "+token {
 		t.Errorf("requests %v", got)
 	}
-	if strings.Contains(out, "s3cret-value") {
-		t.Errorf("the transcript holds the secret:\n%s", out)
+	for i := 0; i+8 <= len(token); i++ {
+		if strings.Contains(out, token[i:i+8]) {
+			t.Errorf("the transcript holds %q of the secret:\n%s", token[i:i+8], out)
+		}
+	}
+}
+
+// Test_sinkWebhookNoKey: a delivery without an idempotency key sends no Idempotency-Key header.
+func Test_sinkWebhookNoKey(t *testing.T) {
+	t.Parallel()
+	srv := newHookServer(t, reply(http.StatusOK, "", ""))
+	lines := `{"type":"hello","protocol":1,"action":"millstream/sink-webhook","config":{"url":"` + srv.URL + `"}}` + "\n" +
+		`{"type":"item","delivery":"dl_1","id":"it_1","key":"k","payload":{},"attempt":1}` + "\n"
+	var out strings.Builder
+	if err := millstream.RunWithIO(strings.NewReader(lines), &out, newSinkWebhook("1.2.3")); err != nil {
+		t.Fatal(err)
+	}
+	got := srv.received()
+	if len(got) != 1 || !strings.Contains(out.String(), `"type":"done"`) {
+		t.Fatalf("requests %v, transcript %s", got, out.String())
+	}
+	if _, ok := got[0].header["Idempotency-Key"]; ok {
+		t.Errorf("Idempotency-Key %q sent", got[0].header.Get("Idempotency-Key"))
 	}
 }
 

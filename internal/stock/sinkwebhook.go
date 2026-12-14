@@ -8,9 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/monolithiclab/millstream/internal/expr"
 	millstream "github.com/monolithiclab/millstream/sdk/go"
@@ -24,12 +22,8 @@ type webhookConfig struct {
 	TimeoutSec int               `json:"timeoutSec"`
 }
 
-const (
-	// drainBytes is the most of a response body read so the connection can be reused; a longer one closes it.
-	drainBytes = 64 << 10
-	// snippetBytes is the most of a failed response's body its error message quotes.
-	snippetBytes = 256
-)
+// drainBytes is the most of a response body read so the connection can be reused; a longer one closes it.
+const drainBytes = 64 << 10
 
 // webhook is sink-webhook set up from its config, once per process.
 type webhook struct {
@@ -87,7 +81,7 @@ func newWebhook(c millstream.Context, version string) (*webhook, error) {
 }
 
 // post POSTs one item. A network error, a 429 or a 5xx is retryable; a 2xx is done; any other status, a redirect
-// included, is not retryable. Messages name the method, URL and status, never a header value.
+// included, is not retryable. Messages name the method, URL and status only.
 func (w *webhook) post(c millstream.Context, payload json.RawMessage) error {
 	body, contentType, err := w.body(c, payload)
 	if err != nil {
@@ -102,7 +96,9 @@ func (w *webhook) post(c millstream.Context, payload json.RawMessage) error {
 	for k, v := range w.cfg.Headers {
 		req.Header.Set(k, v) // over the defaults: a receiver may want its own content type
 	}
-	req.Header.Set("Idempotency-Key", c.Item().IdempotencyKey)
+	if key := c.Item().IdempotencyKey; key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
 	resp, err := w.client.Do(req)
 	if urlErr := (*url.Error)(nil); errors.As(err, &urlErr) {
 		err = urlErr.Err // without its own copy of the method and URL
@@ -117,7 +113,8 @@ func (w *webhook) post(c millstream.Context, payload json.RawMessage) error {
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}
-	err = fmt.Errorf("POST %s: %s%s", w.cfg.URL, resp.Status, snippet(resp.Body))
+	// The response body stays out of the message: a receiver may echo the request's headers, secrets included.
+	err = fmt.Errorf("POST %s: %s", w.cfg.URL, resp.Status)
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 		return millstream.Retryable(err)
 	}
@@ -152,20 +149,6 @@ func (w *webhook) body(c millstream.Context, payload json.RawMessage) ([]byte, s
 	default:
 		return nil, "", fmt.Errorf("bodyExpr: want a map or a string, got %s", kind(v))
 	}
-}
-
-// snippet is ": " and the start of a failed response's body, at most snippetBytes of it cut to whole UTF-8
-// characters and trimmed of space, or "" when there is none or it is not text.
-func snippet(body io.Reader) string {
-	b, _ := io.ReadAll(io.LimitReader(body, snippetBytes))
-	for i := 0; i < utf8.UTFMax-1 && len(b) > 0 && !utf8.Valid(b); i++ {
-		b = b[:len(b)-1] // a character cut at the limit
-	}
-	s := strings.TrimSpace(string(b))
-	if s == "" || !utf8.ValidString(s) {
-		return ""
-	}
-	return ": " + s
 }
 
 // kind names the type of a bodyExpr result that is neither a map nor a string.

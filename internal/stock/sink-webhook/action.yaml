@@ -2,8 +2,8 @@
 # "millstream action sink-webhook": its version is the binary's. Each request carries the delivery's idempotency key
 # as Idempotency-Key, so a receiver that honours it absorbs at-least-once retries. A 2xx is done; a 429, a 5xx or a
 # network error is retryable; any other status is not, a 3xx included: redirects are never followed, so the headers
-# never reach another server. Error messages name the method, URL and status, and quote the start of the response
-# body (at most 256 bytes), never a header value.
+# never reach another server. Error messages name the method, URL and status only, never the response body, which
+# may echo the headers.
 name: millstream/sink-webhook
 description: POSTs each item to a webhook
 kind: exec
