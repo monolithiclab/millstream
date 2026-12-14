@@ -14,6 +14,13 @@ updates:
     groups:
       go-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # cel-go 0.33.0 to 0.33.4 race in a shared cel.Env: checker.Env.cloneWithDecls reads the catalog field that
+      # Catalog() fills under its sync.Once (checker/env.go), so concurrent compiles that hit an undeclared reference
+      # race. internal/expr compiles on shared envs; -race fails TestCompileErrors and TestInterpolateErrors.
+      # Drop this once a release copies the catalog through Catalog().
+      - dependency-name: cel.dev/cel-go
+        versions: [">= 0.33.0, < 0.33.5"]
 
   - package-ecosystem: github-actions
     directory: "/"
