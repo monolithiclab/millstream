@@ -498,7 +498,10 @@ that plan, so none is superseded, and D16's naming of the sinks stands.
 
 **Evidence.** The agent adapter and the improve package's actions already run as the binary's own subcommands. Built
 in, a stock action runs on every node, the distroless image included, with no registry, no container runtime and no
-build step, and it can never drift from the engine it ships with.
+build step. It runs the version of the binary on the node that executes it: during a rolling upgrade a node not yet
+upgraded runs its own, older version, while the version and digest recorded with the delivery are the engine's, as
+the engine resolves the step. The skew is accepted: refusing a node whose binary differs would bounce every stock
+delivery during the documented engines-first upgrade, and could dead-letter them.
 
 **Cost if wrong.** A stock action's fix ships only with a new binary, and its version cannot be pinned apart from
 the engine's. A third-party action cannot join the `millstream/` namespace; it goes through a registry.

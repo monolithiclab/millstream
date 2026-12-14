@@ -430,6 +430,7 @@ notes say so. From then on:
 2. Upgrade the standby first (`MILLSTREAM_IMAGE` in `.env` and `docker compose up -d engine-standby`, or the binary
    and `systemctl restart millstream` on its host), then the active engine: the standby takes over while it
    restarts.
-3. Upgrade the nodes; each drains on SIGTERM and rejoins.
+3. Upgrade the nodes; each drains on SIGTERM and rejoins. Until a node is upgraded, the stock actions
+   (`millstream/...`) it runs are its own binary's version, though deliveries record the engine's.
 
 Pin images by digest in `.env` (`ghcr.io/monolithiclab/millstream@sha256:…`), so an upgrade is a reviewed change.

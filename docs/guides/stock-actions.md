@@ -2,8 +2,9 @@
 
 Millstream ships three actions in its binary: `millstream/http-fetch` reads a URL, `millstream/sink-file` writes
 items to a file and `millstream/sink-webhook` posts them to a webhook. A step names one as `millstream/<name>`, with
-no version: a stock action's version is the binary's, and it needs no registry, container runtime or build. The
-contract is in the [M6 release design](../specs/20261116.m6-release-design.md), section 2.
+no version: a stock action's version is that of the binary on the node that runs it (a node not yet upgraded runs
+its older one), and it needs no registry, container runtime or build. The contract is in the
+[M6 release design](../specs/20261116.m6-release-design.md), section 2.
 
 Each runs as an exec action, `millstream action <name>`, so it gets the protocol's guarantees like any other:
 at-least-once delivery, retries of what is retryable, and dead letters for the rest. Its config is checked against the
