@@ -1,4 +1,4 @@
 {"type":"ready"}
-{"type":"error","delivery":"dl_1","message":"urlExpr: evaluate \"item.url\": want a string, got double","retryable":false}
+{"type":"error","delivery":"dl_1","message":"urlExpr: evaluate \"item.url\": want a string, got int","retryable":false}
 {"type":"error","delivery":"dl_2","message":"urlExpr: url \"ftp://HOST/L1\": want an absolute http or https URL","retryable":false}
 {"type":"error","delivery":"dl_3","message":"urlExpr: url \"/listings\": want an absolute http or https URL","retryable":false}

@@ -62,7 +62,7 @@ func runGolden(t *testing.T, name, prefix string, h millstream.Handler, base, co
 	t.Helper()
 	config = strings.ReplaceAll(config, "%s", base)
 	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/` + name + `","config":` + config +
-		`,"vars":{"site":"example.com"}}`}
+		`,"vars":{"site":"example.com","page":2}}`}
 	for i, p := range payloads {
 		n := string(rune('1' + i))
 		lines = append(lines, `{"type":"item","delivery":"dl_`+n+`","id":"it_1","key":"k",`+
@@ -153,6 +153,17 @@ func Test_httpFetchUrlExpr(t *testing.T) {
 		reply(http.StatusOK, "text/plain", r.URL.Path+"?"+r.URL.RawQuery)(w, r)
 	})
 	runFetch(t, srv.URL, `{"urlExpr":"'%s/listings/' + item.id + '?site=' + vars.site"}`, `{"id":"L1"}`, `{"id":"L2"}`)
+}
+
+// Test_httpFetchNumbers: an integral number in the item or the vars is an int, as in the engine's expressions, so
+// string(item.id) is all its digits and vars.page + 1 adds ints.
+func Test_httpFetchNumbers(t *testing.T) {
+	t.Parallel()
+	srv, _ := fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		reply(http.StatusOK, "text/plain", r.URL.Path+"?"+r.URL.RawQuery)(w, r)
+	})
+	runFetch(t, srv.URL, `{"urlExpr":"'%s/listings/' + string(item.id) + '?page=' + string(vars.page + 1)"}`,
+		`{"id":1234567}`)
 }
 
 // Test_httpFetch4xx: a 404 is an output, for routing to decide.

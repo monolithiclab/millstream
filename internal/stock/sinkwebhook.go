@@ -29,6 +29,7 @@ const drainBytes = 64 << 10
 type webhook struct {
 	cfg       webhookConfig
 	bodyExpr  *expr.ValueExpr // nil without bodyExpr: the payload is the body
+	vars      map[string]any  // the run's vars as bodyExpr sees them
 	client    *http.Client
 	userAgent string
 }
@@ -75,6 +76,9 @@ func newWebhook(c millstream.Context, version string) (*webhook, error) {
 		var err error
 		if w.bodyExpr, err = expr.CompileValue(cfg.BodyExpr); err != nil {
 			return nil, fmt.Errorf("config: bodyExpr: %w", err)
+		}
+		if w.vars, err = exprVars(c); err != nil {
+			return nil, err
 		}
 	}
 	return w, nil
@@ -127,13 +131,11 @@ func (w *webhook) body(c millstream.Context, payload json.RawMessage) ([]byte, s
 	if w.bodyExpr == nil {
 		return payload, "application/json", nil
 	}
-	var item any
-	if err := json.Unmarshal(payload, &item); err != nil {
-		return nil, "", fmt.Errorf("decode input: %w", err)
+	item, env, err := exprItem(c, payload)
+	if err != nil {
+		return nil, "", err
 	}
-	info := c.Item()
-	v, err := w.bodyExpr.Eval(item, expr.Envelope{ID: info.ID, Key: info.Key, Attempt: info.Attempt}, c.Vars(),
-		expr.Run{})
+	v, err := w.bodyExpr.Eval(item, env, w.vars, expr.Run{})
 	if err != nil {
 		return nil, "", fmt.Errorf("bodyExpr: %w", err)
 	}

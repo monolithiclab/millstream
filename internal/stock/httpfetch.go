@@ -51,6 +51,7 @@ type fetchOutput struct {
 type fetcher struct {
 	cfg       fetchConfig
 	urlExpr   *expr.StringExpr // nil with a literal url
+	vars      map[string]any   // the run's vars as urlExpr sees them
 	client    *http.Client
 	userAgent string
 }
@@ -62,7 +63,7 @@ func newHTTPFetch(version string) millstream.Handler {
 		f      *fetcher
 		cfgErr error
 	)
-	return millstream.MapHandler(func(c millstream.Context, item any) ([]fetchOutput, error) {
+	return millstream.MapHandler(func(c millstream.Context, item json.RawMessage) ([]fetchOutput, error) {
 		if f == nil && cfgErr == nil {
 			f, cfgErr = newFetcher(c, version)
 		}
@@ -116,6 +117,9 @@ func newFetcher(c millstream.Context, version string) (*fetcher, error) {
 	if f.urlExpr, err = expr.CompileString(cfg.URLExpr); err != nil {
 		return nil, fmt.Errorf("config: urlExpr: %w", err)
 	}
+	if f.vars, err = exprVars(c); err != nil {
+		return nil, err
+	}
 	return f, nil
 }
 
@@ -147,8 +151,32 @@ func checkURL(s string) error {
 	return nil
 }
 
+// exprItem is the item and its envelope as an item expression sees them in the engine: integral numbers are int64.
+func exprItem(c millstream.Context, item json.RawMessage) (any, expr.Envelope, error) {
+	v, err := expr.DecodeValue(string(item))
+	if err != nil {
+		return nil, expr.Envelope{}, fmt.Errorf("decode input: %w", err)
+	}
+	info := c.Item()
+	return v, expr.Envelope{ID: info.ID, Key: info.Key, Attempt: info.Attempt}, nil
+}
+
+// exprVars is the run's vars as an expression sees them in the engine: the SDK decodes every number as a float64, so
+// they are decoded again with integral numbers as int64.
+func exprVars(c millstream.Context) (map[string]any, error) {
+	b, err := json.Marshal(c.Vars())
+	if err != nil {
+		return nil, fmt.Errorf("vars: %w", err)
+	}
+	v, err := expr.DecodeValue(string(b))
+	if err != nil {
+		return nil, fmt.Errorf("vars: %w", err)
+	}
+	return v.(map[string]any), nil
+}
+
 // fetch fetches item's URL. A network error or a 5xx is retryable; any other status is an output.
-func (f *fetcher) fetch(c millstream.Context, item any) (fetchOutput, error) {
+func (f *fetcher) fetch(c millstream.Context, item json.RawMessage) (fetchOutput, error) {
 	target, err := f.url(c, item)
 	if err != nil {
 		return fetchOutput{}, err
@@ -234,13 +262,15 @@ func quotedLenBound(b []byte) int {
 }
 
 // url is the literal url, or urlExpr evaluated for item.
-func (f *fetcher) url(c millstream.Context, item any) (string, error) {
+func (f *fetcher) url(c millstream.Context, item json.RawMessage) (string, error) {
 	if f.urlExpr == nil {
 		return f.cfg.URL, nil
 	}
-	info := c.Item()
-	s, err := f.urlExpr.Eval(item, expr.Envelope{ID: info.ID, Key: info.Key, Attempt: info.Attempt}, c.Vars(),
-		expr.Run{})
+	v, env, err := exprItem(c, item)
+	if err != nil {
+		return "", err
+	}
+	s, err := f.urlExpr.Eval(v, env, f.vars, expr.Run{})
 	if err != nil {
 		return "", fmt.Errorf("urlExpr: %w", err)
 	}

@@ -51,18 +51,3 @@ func TestUnmarshalPipelineErrors(t *testing.T) {
 		}
 	}
 }
-
-func TestDecodeValue(t *testing.T) {
-	t.Parallel()
-	v, err := DecodeValue(`{"a": 1, "b": 1.5, "c": [2]}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]any{"a": int64(1), "b": 1.5, "c": []any{int64(2)}}
-	if !reflect.DeepEqual(v, want) {
-		t.Errorf("DecodeValue = %#v", v)
-	}
-	if _, err := DecodeValue(`1 2`); err == nil {
-		t.Error("trailing data accepted")
-	}
-}

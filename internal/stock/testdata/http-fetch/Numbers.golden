@@ -1,0 +1,3 @@
+{"type":"ready"}
+{"type":"emit","delivery":"dl_1","payload":{"url":"SERVER/listings/1234567?page=3","status":200,"headers":{"Content-Length":"24","Content-Type":"text/plain"},"body":"/listings/1234567?page=3"}}
+{"type":"done","delivery":"dl_1"}

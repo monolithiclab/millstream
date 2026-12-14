@@ -94,6 +94,20 @@ func Test_sinkWebhookBodyExpr(t *testing.T) {
 	wantHook(t, got[0], "application/json", `{"text":"Listing L1 on example.com"}`)
 }
 
+// Test_sinkWebhookNumbers: an integral number in the item is an int, as in the engine's expressions, so item.page + 1
+// adds ints, and an int past 2^53 reaches the body exactly.
+func Test_sinkWebhookNumbers(t *testing.T) {
+	t.Parallel()
+	srv := newHookServer(t, reply(http.StatusOK, "", ""))
+	runWebhook(t, srv.URL, `{"url":"%s/hook","bodyExpr":"{\"id\": item.id, \"next\": item.page + 1, \"big\": item.big}"}`,
+		`{"id":1234567,"page":1,"big":9007199254740993}`)
+	got := srv.received()
+	if len(got) != 1 {
+		t.Fatalf("%d requests, want 1", len(got))
+	}
+	wantHook(t, got[0], "application/json", `{"big":9007199254740993,"id":1234567,"next":2}`)
+}
+
 // Test_sinkWebhookBodyText: a string bodyExpr result is sent as it is, as text; any other result fails, not
 // retryably, and sends nothing.
 func Test_sinkWebhookBodyText(t *testing.T) {
