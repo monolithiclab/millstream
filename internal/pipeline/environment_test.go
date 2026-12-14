@@ -193,6 +193,7 @@ func TestParseEnvironmentErrors(t *testing.T) {
 		"scheme":            {"registries: { lab: https://ghcr.io/x }\n", "registries.lab: want a repository prefix"},
 		"digest":            {"registries: { lab: ghcr.io/x@sha256:1 }\n", "registries.lab: want a repository prefix"},
 		"empty prefix":      {"registries: { lab: \"\" }\n", "registries.lab: want a repository prefix"},
+		"stock namespace":   {"registries: { millstream: ghcr.io/x }\n", "registries.millstream: the namespace is reserved"},
 		"registries scalar": {"registries: x\n", "registries: must be a mapping"},
 		"bad runtime":       {"runtime: { container: lxc }\n", "runtime.container: must be one of docker, podman"},
 		"runtime key":       {"runtime: { exec: true }\n", "runtime.exec: unknown key"},

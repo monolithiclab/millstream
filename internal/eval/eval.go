@@ -318,7 +318,7 @@ func ProcessSpec(opts Options, config, vars map[string]any) exec.Spec {
 		spec.Image, spec.Network = a.Pin, a.Network
 		return spec
 	}
-	spec.Dir = filepath.Join(opts.Package.Dir, filepath.FromSlash(a.Dir))
+	spec.Dir = a.DirOn(opts.Package.Dir)
 	for _, k := range []string{"PATH", "HOME", "TMPDIR"} {
 		if v, ok := opts.Env(k); ok {
 			spec.Env = append(spec.Env, k+"="+v)

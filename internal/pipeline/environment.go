@@ -324,6 +324,8 @@ func (e *Environment) Validate() error {
 	source("node.token", e.Node.Token)
 	for ns, prefix := range e.Registries {
 		check(namespace.MatchString(ns), "registries."+ns, "a namespace is lowercase letters, digits and dashes")
+		check(ns != StockNamespace, "registries."+ns, "the namespace is reserved for the stock actions built into "+
+			"the binary")
 		check(prefix != "" && !strings.Contains(prefix, "://") && !strings.ContainsAny(prefix, "@ \t"),
 			"registries."+ns, "want a repository prefix such as ghcr.io/org/actions, without a scheme or digest")
 	}

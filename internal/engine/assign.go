@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 
 	"github.com/monolithiclab/millstream/internal/expr"
@@ -232,7 +231,7 @@ func resolve(r pipeline.ActionResolver, pkg *pipeline.Package, ref string) *reso
 		return &resolvedAction{err: dispatchErr(ClassUnsupported, false,
 			"action %s is of kind %s: this build runs exec, container and agent actions only", ref, a.Kind)}
 	}
-	ra := &resolvedAction{a: a, dir: filepath.Join(pkg.Dir, filepath.FromSlash(a.Dir)), pkgDir: pkg.Dir,
+	ra := &resolvedAction{a: a, dir: a.DirOn(pkg.Dir), pkgDir: pkg.Dir,
 		digest: pkg.ActionDigest(a.Dir)}
 	if a.Kind == pipeline.KindContainer {
 		ra.digest = a.ImageDigest // the image is the action's content

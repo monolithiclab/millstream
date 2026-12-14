@@ -51,7 +51,8 @@ type Spec struct {
 	// Mounts are a container's directories and files besides its working directory, such as the agent adapter
 	// and the package it reads (spec section 7.3).
 	Mounts []Mount
-	// Dir is an exec process's working directory: the action directory on disk.
+	// Dir is an exec process's working directory: the action directory on disk, or its MILLSTREAM_WORKDIR when
+	// empty (a stock action has no directory).
 	Dir string
 	// Lifecycle is pipeline.LifecycleLong (the default) or pipeline.LifecyclePerItem.
 	Lifecycle string
@@ -133,6 +134,9 @@ func (ExecLauncher) Command(spec Spec, workdir string) (*osexec.Cmd, error) {
 	// #nosec G204 -- the command comes from the operator's package manifest: running it is the runtime's job.
 	cmd := osexec.Command(prog, spec.Command[1:]...)
 	cmd.Dir = spec.Dir
+	if cmd.Dir == "" { // an action without a directory, a stock action, runs in its working directory
+		cmd.Dir = workdir
+	}
 	cmd.Env = append(append(make([]string, 0, len(spec.Env)+1), spec.Env...), "MILLSTREAM_WORKDIR="+workdir)
 	return cmd, nil
 }

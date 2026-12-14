@@ -137,7 +137,7 @@ func (l Launch) Spec(h Host, secrets map[string]string) (exec.Spec, error) {
 		}
 		return exec.Spec{}, launchErr(ClassConfig, "%w", err)
 	}
-	dir := filepath.Join(pkgDir, filepath.FromSlash(a.Dir))
+	dir := a.DirOn(pkgDir)
 	if l.Kind == pipeline.KindAgent {
 		return spec, l.agentSpec(&spec, h, a, pkgDir, dir, secrets)
 	}

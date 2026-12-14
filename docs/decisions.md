@@ -486,3 +486,19 @@ libraries parse more than this needs (formats, watching, merging maps) and would
 
 **Cost if wrong.** The walk is ours to maintain. A URL schema is less discoverable than a nested key, though the
 generated file documents it. Every `MILLSTREAM_<SECTION>_` name is reserved for a key.
+
+### D37. Stock actions are built into the binary (2026-12-14)
+
+**Decision.** The stock actions (`http-fetch`, `sink-file`, `sink-webhook`) are compiled into the millstream binary
+and referenced as `millstream/<name>`, without a version: the reference runs the node's own binary's hidden
+`millstream action <name>` subcommand, in the delivery's working directory, and the action's version is the
+binary's. `millstream` is a reserved namespace that no registry may take. This replaces the platform spec's plan of
+stock actions published as OCI images and resolved like registry actions (section 4.7); no earlier entry recorded
+that plan, so none is superseded, and D16's naming of the sinks stands.
+
+**Evidence.** The agent adapter and the improve package's actions already run as the binary's own subcommands. Built
+in, a stock action runs on every node, the distroless image included, with no registry, no container runtime and no
+build step, and it can never drift from the engine it ships with.
+
+**Cost if wrong.** A stock action's fix ships only with a new binary, and its version cannot be pinned apart from
+the engine's. A third-party action cannot join the `millstream/` namespace; it goes through a registry.

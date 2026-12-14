@@ -29,8 +29,8 @@ func Test_checkCommand(t *testing.T) {
 		{"no-in", nil, 1, nil, "pipeline.yaml: line 4: steps.a.in: is required\n"},
 		{"mixed-out", nil, 1, nil, "line 4: steps.a.out: a list holds either stream names or route objects, never both\n"},
 		{"unknown-action", nil, 1, []string{
-			`error steps.bogus.action: unknown action "frobnicate": want a builtin (filter, dedupe, review), a local path ` +
-				`(./actions/x) or a registry reference (namespace/name@version)`,
+			`error steps.bogus.action: unknown action "frobnicate": want a builtin (filter, dedupe, review), a stock action ` +
+				`(millstream/<name>), a local path (./actions/x) or a registry reference (namespace/name@version)`,
 			"error steps.local.action: action ./actions/missing: no actions/missing/action.yaml in the package",
 			"warning steps.registry.action: registry action lab/score@2: needs Docker or Podman: not available in this build",
 		}, "p: 2 errors, 1 warning\n"},

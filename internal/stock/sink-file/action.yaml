@@ -1,0 +1,9 @@
+# Appends each item's payload to a file and emits nothing (M6 spec section 2). Built into the binary and run as
+# "millstream action sink-file": its version is the binary's.
+name: millstream/sink-file
+description: Appends each item's payload to a file
+kind: exec
+effects: external
+input: {}
+config: { type: object }
+runtime: { exec: { command: [millstream, action, sink-file] } }

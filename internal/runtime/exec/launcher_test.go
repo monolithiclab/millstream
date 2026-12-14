@@ -103,3 +103,17 @@ func TestExecLauncherSelf(t *testing.T) {
 		t.Errorf("runs %s %v, want %s", cmd.Path, cmd.Args, self)
 	}
 }
+
+// TestExecLauncherNoDir: an action without a directory, a stock action, runs in its working directory.
+func TestExecLauncherNoDir(t *testing.T) {
+	t.Parallel()
+	workdir := t.TempDir()
+	cmd, err := ExecLauncher{}.Command(Spec{Action: "millstream/sink-file", Command: []string{SelfCommand, "action",
+		"sink-file"}}, workdir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Dir != workdir {
+		t.Errorf("runs in %q, want %q", cmd.Dir, workdir)
+	}
+}

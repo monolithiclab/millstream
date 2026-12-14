@@ -193,3 +193,40 @@ func TestResolveErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestResolveStock: millstream/<name> resolves to the binary's embedded manifest of that stock action, without a
+// package directory, so the action runs in its delivery's working directory.
+func TestResolveStock(t *testing.T) {
+	t.Parallel()
+	pkg := memPackage(t, [][2]string{{"pipeline.yaml", minimalPipeline}}...)
+	for _, name := range []string{"http-fetch", "sink-file", "sink-webhook"} {
+		ref := "millstream/" + name
+		a, err := Resolver{}.Resolve(pkg, ref)
+		if err != nil {
+			t.Fatalf("%s: %v", ref, err)
+		}
+		effects := EffectsExternal
+		if name == "http-fetch" {
+			effects = EffectsNone
+		}
+		if a.Ref != ref || a.Name != ref || a.Kind != KindExec || a.Effects != effects || a.Dir != "" ||
+			a.Lifecycle != LifecycleLong || a.Config == nil ||
+			!reflect.DeepEqual(a.Command, []string{"millstream", "action", name}) {
+			t.Errorf("%s: %+v", ref, a)
+		}
+		if a.DirOn(pkg.Dir) != "" {
+			t.Errorf("%s runs in %q, want its delivery's working directory", ref, a.DirOn(pkg.Dir))
+		}
+	}
+	for ref, want := range map[string]string{
+		"millstream/nope":         "want one of http-fetch, sink-file, sink-webhook",
+		"millstream/http-fetch@1": "takes no version",
+	} {
+		if _, err := (Resolver{}).Resolve(pkg, ref); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", ref, err, want)
+		}
+	}
+	if _, err := (Resolver{}).Resolve(pkg, "nope"); err == nil || !strings.Contains(err.Error(), "millstream/<name>") {
+		t.Errorf("unknown reference: err = %v, want the stock form listed", err)
+	}
+}

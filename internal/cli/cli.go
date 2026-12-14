@@ -161,6 +161,7 @@ type CLI struct {
 	Version       VersionCmd       `cmd:"" group:"Help" help:"Print the version."`
 	Agent         AgentCmd         `cmd:"" hidden:"" help:"Run the agent adapter: the action process of agent steps."`
 	ImproveAction ImproveActionCmd `cmd:"" name:"improve-action" hidden:"" help:"Run a step of the improve package: its action process."`
+	Action        ActionCmd        `cmd:"" hidden:"" help:"Run a stock action: its action process."`
 }
 
 // Main runs the CLI and returns the process exit code.

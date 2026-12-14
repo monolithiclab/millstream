@@ -85,6 +85,18 @@ func TestLaunchSpec(t *testing.T) {
 			}),
 		},
 		{
+			name:   "stock exec",
+			launch: with(func(l *Launch) { l.Kind = pipeline.KindExec }),
+			host: Host{Action: func(string) (*pipeline.Action, string, error) {
+				return &pipeline.Action{Ref: "millstream/sink-file", Command: []string{"millstream", "action",
+					"sink-file"}}, pkgDir, nil
+			}, Env: envMap(hostEnv)},
+			want: want(func(s *exec.Spec) { // no Dir: it runs in its working directory
+				s.Kind, s.Command = pipeline.KindExec, []string{"millstream", "action", "sink-file"}
+				s.Env = []string{"PATH=/bin", "HOME=/home/n"}
+			}),
+		},
+		{
 			name:    "action does not resolve",
 			launch:  with(func(l *Launch) { l.Kind = pipeline.KindExec }),
 			host:    Host{Action: func(string) (*pipeline.Action, string, error) { return nil, "", actionErr }},

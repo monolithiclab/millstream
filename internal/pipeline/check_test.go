@@ -145,10 +145,10 @@ steps:
 				"error steps.a.out[1].when: compile \"item.city +\": ERROR: <input>:1:12: Syntax error: ...",
 				"error steps.a.out[2].when: compile \"secrets.x == ''\": secrets are only available in config interpolation",
 				"error steps.b.action: action ./actions/missing: no actions/missing/action.yaml in the package",
-				"error steps.c.action: unknown action \"frobnicate\": want a builtin (filter, dedupe, review), a local path " +
-					"(./actions/x) or a registry reference (namespace/name@version)",
-				"error steps.d.action: unknown action \"../outside\": want a builtin (filter, dedupe, review), a local path " +
-					"(./actions/x) or a registry reference (namespace/name@version)",
+				"error steps.c.action: unknown action \"frobnicate\": want a builtin (filter, dedupe, review), a stock action " +
+					"(millstream/<name>), a local path (./actions/x) or a registry reference (namespace/name@version)",
+				"error steps.d.action: unknown action \"../outside\": want a builtin (filter, dedupe, review), a stock action " +
+					"(millstream/<name>), a local path (./actions/x) or a registry reference (namespace/name@version)",
 			},
 		},
 		{

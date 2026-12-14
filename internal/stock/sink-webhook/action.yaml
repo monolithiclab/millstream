@@ -1,0 +1,9 @@
+# POSTs each item to a webhook and emits nothing (M6 spec section 2). Built into the binary and run as
+# "millstream action sink-webhook": its version is the binary's.
+name: millstream/sink-webhook
+description: POSTs each item to a webhook
+kind: exec
+effects: external
+input: {}
+config: { type: object }
+runtime: { exec: { command: [millstream, action, sink-webhook] } }

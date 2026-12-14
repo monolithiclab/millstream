@@ -53,6 +53,7 @@ A run follows the same path whether it is started by `millstream run` on a lapto
 | `internal/runtime/exec` | The action process runtime: child processes speaking the protocol, timeouts, process groups |
 | `internal/runtime/container` | Actions run as containers, and the image pinning `millstream lock` uses |
 | `internal/runtime/sandbox` | Where proposed, not yet accepted code runs: always a container, never the host |
+| `internal/stock` | The stock actions built into the binary (`millstream/<name>`), run as `millstream action <name>` |
 | `internal/protocol` | The action protocol's messages and framing |
 | `internal/conformance` | The protocol conformance suite any action must pass |
 | `internal/agent` | The agent adapter: prompt rendering, harnesses, structured output, budgets |
