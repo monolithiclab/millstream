@@ -1,0 +1,3 @@
+{"type":"ready"}
+{"type":"error","delivery":"dl_1","message":"config: set exactly one of url and urlExpr","retryable":false}
+{"type":"error","delivery":"dl_2","message":"config: set exactly one of url and urlExpr","retryable":false}

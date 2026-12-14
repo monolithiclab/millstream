@@ -1,0 +1,3 @@
+{"type":"ready"}
+{"type":"error","delivery":"dl_1","message":"config: method \"POST\": want GET or HEAD","retryable":false}
+{"type":"error","delivery":"dl_2","message":"config: method \"POST\": want GET or HEAD","retryable":false}

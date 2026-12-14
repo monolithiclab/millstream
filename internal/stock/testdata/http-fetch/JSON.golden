@@ -1,0 +1,3 @@
+{"type":"ready"}
+{"type":"emit","delivery":"dl_1","payload":{"url":"SERVER/listings/L1.json","status":200,"headers":{"Content-Length":"26","Content-Type":"application/json"},"body":"{\"id\":\"L1\",\"price\":250000}"}}
+{"type":"done","delivery":"dl_1"}

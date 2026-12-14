@@ -1,0 +1,5 @@
+{"type":"ready"}
+{"type":"emit","delivery":"dl_1","payload":{"url":"SERVER/listings/L1?site=example.com","status":200,"headers":{"Content-Length":"29","Content-Type":"text/plain"},"body":"/listings/L1?site=example.com"}}
+{"type":"done","delivery":"dl_1"}
+{"type":"emit","delivery":"dl_2","payload":{"url":"SERVER/listings/L2?site=example.com","status":200,"headers":{"Content-Length":"29","Content-Type":"text/plain"},"body":"/listings/L2?site=example.com"}}
+{"type":"done","delivery":"dl_2"}

@@ -1,11 +1,31 @@
 # Fetches a URL for each item with GET or HEAD and outputs the response (M6 spec section 2). It reads and writes
 # nothing outside Millstream, so it declares no effects; a write goes through sink-webhook. Built into the binary
-# and run as "millstream action http-fetch": its version is the binary's.
+# and run as "millstream action http-fetch": its version is the binary's. A text or JSON body is the output's body;
+# any other is the artifact body, with its content type's extension. A 5xx or a network error is retryable, a 4xx
+# an output.
 name: millstream/http-fetch
 description: Fetches a URL for each item, with GET or HEAD, and outputs the response
 kind: exec
 effects: none
 input: {}
-output: { type: object }
-config: { type: object }
+config:
+  type: object
+  properties:
+    url: { type: string, minLength: 1 }
+    urlExpr: { type: string, minLength: 1 }
+    method: { enum: [GET, HEAD] }
+    headers: { type: object, additionalProperties: { type: string } }
+    timeoutSec: { type: integer, minimum: 1, maximum: 300 }
+    maxBytes: { type: integer, minimum: 1 }
+  oneOf: [{ required: [url] }, { required: [urlExpr] }]
+  additionalProperties: false
+output:
+  type: object
+  properties:
+    url: { type: string }
+    status: { type: integer }
+    headers: { type: object, additionalProperties: { type: string } }
+    body: { type: string }
+  required: [url, status, headers]
+  additionalProperties: false
 runtime: { exec: { command: [millstream, action, http-fetch] } }
