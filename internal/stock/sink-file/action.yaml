@@ -14,8 +14,10 @@ config:
       type: string
       minLength: 1
       pattern: ^/
-      description: The file to write, an absolute path whose parent directory exists
-    format: { enum: [jsonl, json] }
+      description: The file to write on the node that runs the step, an absolute path whose parent directory exists. Writers serialise on a sidecar <path>.lock, never removed.
+    format:
+      enum: [jsonl, json]
+      description: jsonl (default) appends one line per item. json keeps a valid array by rewriting the whole file through a temporary file for each item, so it suits small outputs; use jsonl for large runs.
   required: [path]
   additionalProperties: false
 runtime: { exec: { command: [millstream, action, sink-file] } }

@@ -2,9 +2,11 @@ package stock
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	millstream "github.com/monolithiclab/millstream/sdk/go"
@@ -14,13 +16,23 @@ import (
 // payload, and returns the transcript's lines.
 func runSink(t *testing.T, path, config string, payloads ...string) []string {
 	t.Helper()
+	return runSinkWith(t, &sinkFile{sync: noSync}, path, config, payloads...)
+}
+
+// noSync skips the sync, which costs milliseconds on a laptop's disk.
+func noSync(*os.File) error { return nil }
+
+// runSinkWith is runSink with the handler s.
+func runSinkWith(t *testing.T, s *sinkFile, path, config string, payloads ...string) []string {
+	t.Helper()
+	h := s.handler()
 	config = strings.ReplaceAll(config, "%s", filepath.ToSlash(path))
 	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/sink-file","config":` + config + `,"vars":{}}`}
 	for i, p := range payloads {
 		lines = append(lines, `{"type":"item","delivery":"dl_`+string(rune('1'+i))+`","id":"it_1","key":"k","payload":`+p+`,"attempt":1}`)
 	}
 	var out strings.Builder
-	if err := millstream.RunWithIO(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, newSinkFile("1.2.3")); err != nil {
+	if err := millstream.RunWithIO(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, h); err != nil {
 		t.Fatal(err)
 	}
 	return strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -68,7 +80,7 @@ func Test_sinkFileJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil || len(got) != 3 || string(got[1]) != `{"id":"L2"}` {
 		t.Errorf("file %q, %v", readFile(t, path), err)
 	}
-	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 { // the file and its lock
 		t.Errorf("directory %v, %v", entries, err)
 	}
 }
@@ -142,5 +154,73 @@ func Test_sinkFileNotArray(t *testing.T) {
 	got := runSink(t, path, `{"path":"%s","format":"json"}`, `{}`)
 	if !strings.Contains(got[1], `"retryable":false`) || readFile(t, path) != "hello" {
 		t.Errorf("transcript %q, file %q", got, readFile(t, path))
+	}
+}
+
+// Test_sinkFileTornTail: a last line left without its newline ends before the next item, which has its own line.
+func Test_sinkFileTornTail(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "out.jsonl")
+	if err := os.WriteFile(path, []byte("{\"id\":\"L1\""), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantDone(t, runSink(t, path, `{"path":"%s"}`, `{"id":"L2"}`), 1)
+	if got, want := readFile(t, path), "{\"id\":\"L1\"\n{\"id\":\"L2\"}\n"; got != want {
+		t.Errorf("file %q, want %q", got, want)
+	}
+}
+
+// Test_sinkFileConcurrent: handlers in parallel on one file lose nothing, in both formats.
+func Test_sinkFileConcurrent(t *testing.T) {
+	t.Parallel()
+	const writers, items = 2, 5
+	for _, format := range []string{"jsonl", "json"} {
+		path := filepath.Join(t.TempDir(), "out")
+		var wg sync.WaitGroup
+		for w := range writers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				payloads := make([]string, items)
+				for i := range payloads {
+					payloads[i] = `{"w":` + string(rune('0'+w)) + `,"i":` + string(rune('0'+i)) + `}`
+				}
+				runSink(t, path, `{"path":"%s","format":"`+format+`"}`, payloads...)
+			}()
+		}
+		wg.Wait()
+		body := strings.TrimSpace(readFile(t, path))
+		var n int
+		if format == "json" {
+			var all []json.RawMessage
+			if err := json.Unmarshal([]byte(body), &all); err != nil {
+				t.Fatal(err)
+			}
+			n = len(all)
+		} else {
+			n = len(strings.Split(body, "\n"))
+		}
+		if n != writers*items {
+			t.Errorf("%s: %d items, want %d", format, n, writers*items)
+		}
+	}
+}
+
+// Test_sinkFileSyncGatesDone: a failed sync is a retryable error, not done; each jsonl item syncs once, each json
+// item twice (the temporary file, then the directory).
+func Test_sinkFileSyncGatesDone(t *testing.T) {
+	t.Parallel()
+	for format, want := range map[string]int{"jsonl": 1, "json": 2} {
+		var n int
+		counting := &sinkFile{sync: func(*os.File) error { n++; return nil }}
+		runSinkWith(t, counting, filepath.Join(t.TempDir(), "o"), `{"path":"%s","format":"`+format+`"}`, `{}`)
+		if n != want {
+			t.Errorf("%s: %d syncs, want %d", format, n, want)
+		}
+		failing := &sinkFile{sync: func(*os.File) error { return errors.New("disk gone") }}
+		got := runSinkWith(t, failing, filepath.Join(t.TempDir(), "o"), `{"path":"%s","format":"`+format+`"}`, `{}`)
+		if len(got) != 2 || !strings.Contains(got[1], `"retryable":true`) || strings.Contains(got[1], `"done"`) {
+			t.Errorf("%s: transcript %q", format, got)
+		}
 	}
 }

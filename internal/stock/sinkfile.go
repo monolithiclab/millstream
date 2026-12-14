@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"syscall"
 
 	millstream "github.com/monolithiclab/millstream/sdk/go"
 )
@@ -18,9 +20,18 @@ type sinkConfig struct {
 	Format string `json:"format"`
 }
 
+// sinkFile is sink-file's handler. sync makes a file's data durable: the real one, (*os.File).Sync, except in tests.
+type sinkFile struct {
+	sync func(*os.File) error
+}
+
 // newSinkFile is sink-file's handler. The config comes with the first delivery, so it is checked then; a config
 // error fails every delivery, not retryably. It emits no outputs.
 func newSinkFile(string) millstream.Handler {
+	return (&sinkFile{sync: (*os.File).Sync}).handler()
+}
+
+func (s *sinkFile) handler() millstream.Handler {
 	var (
 		cfg    sinkConfig
 		cfgErr error
@@ -34,12 +45,11 @@ func newSinkFile(string) millstream.Handler {
 		if cfgErr != nil {
 			return nil, cfgErr
 		}
-		var err error
-		if cfg.Format == "json" {
-			err = appendJSON(cfg.Path, item)
-		} else {
-			err = appendJSONL(cfg.Path, item)
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, item); err != nil {
+			return nil, fmt.Errorf("item: %w", err)
 		}
+		err := s.write(cfg, compact.Bytes())
 		if err == nil {
 			return nil, nil
 		}
@@ -48,6 +58,22 @@ func newSinkFile(string) millstream.Handler {
 		}
 		return nil, millstream.Retryable(err)
 	})
+}
+
+// write adds item, compact JSON, to the file, holding the file's lock: writers in other processes wait.
+func (s *sinkFile) write(cfg sinkConfig, item []byte) error {
+	lock, err := os.OpenFile(cfg.Path+".lock", os.O_RDWR|os.O_CREATE, 0o600) // #nosec G304 -- the configured path
+	if err != nil {
+		return fmt.Errorf("%s: %w", cfg.Path, err)
+	}
+	defer func() { _ = lock.Close() }()                                    // closing releases the lock
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil { // #nosec G115 -- a file descriptor
+		return fmt.Errorf("lock %s: %w", cfg.Path, err)
+	}
+	if cfg.Format == "json" {
+		return s.appendJSON(cfg.Path, item)
+	}
+	return s.appendJSONL(cfg.Path, item)
 }
 
 func newSinkConfig(c millstream.Context) (sinkConfig, error) {
@@ -68,22 +94,32 @@ func newSinkConfig(c millstream.Context) (sinkConfig, error) {
 	return cfg, nil
 }
 
-// appendJSONL appends item as one line and syncs it. The file is created when missing, but not its directory.
-func appendJSONL(path string, item json.RawMessage) error {
-	var line bytes.Buffer
-	if err := json.Compact(&line, item); err != nil {
-		return fmt.Errorf("item: %w", err)
-	}
-	line.WriteByte('\n')
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- the configured path
+// appendJSONL appends item as one line and syncs it. The file is created when missing, but not its directory. A
+// last line left without its newline, by a crash between write and sync, ends first, so it never swallows item.
+func (s *sinkFile) appendJSONL(path string, item []byte) error {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600) // #nosec G304 -- the configured path
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(line.Bytes()); err != nil {
+	line := slices.Concat(item, []byte{'\n'})
+	if info, err := f.Stat(); err != nil {
+		_ = f.Close()
+		return err
+	} else if size := info.Size(); size > 0 {
+		var last [1]byte
+		if _, err := f.ReadAt(last[:], size-1); err != nil {
+			_ = f.Close()
+			return fmt.Errorf("read %s: %w", path, err)
+		}
+		if last[0] != '\n' {
+			line = slices.Concat([]byte{'\n'}, line)
+		}
+	}
+	if _, err := f.Write(line); err != nil {
 		_ = f.Close()
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	if err := f.Sync(); err != nil {
+	if err := s.sync(f); err != nil {
 		_ = f.Close()
 		return fmt.Errorf("sync %s: %w", path, err)
 	}
@@ -96,13 +132,10 @@ var errNotArray = errors.New("not a JSON array")
 // appendJSON adds item to the JSON array in path, creating it when missing. The array is rewritten through a
 // temporary file in the same directory, renamed over path, and the directory synced, so the file is a valid array at
 // every moment.
-func appendJSON(path string, item json.RawMessage) error {
+func (s *sinkFile) appendJSON(path string, item []byte) error {
 	var items []json.RawMessage
 	switch data, err := os.ReadFile(path); { // #nosec G304 -- the configured path
 	case errors.Is(err, fs.ErrNotExist):
-		if _, err := os.Stat(filepath.Dir(path)); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
 	case err != nil:
 		return err
 	default:
@@ -110,8 +143,7 @@ func appendJSON(path string, item json.RawMessage) error {
 			return fmt.Errorf("%s: %w: %w", path, errNotArray, err)
 		}
 	}
-	items = append(items, item)
-	data, err := json.Marshal(items)
+	data, err := json.Marshal(append(items, item))
 	if err != nil {
 		return fmt.Errorf("item: %w", err)
 	}
@@ -122,7 +154,7 @@ func appendJSON(path string, item json.RawMessage) error {
 	}
 	_, werr := tmp.Write(append(data, '\n'))
 	if werr == nil {
-		werr = tmp.Sync()
+		werr = s.sync(tmp)
 	}
 	if cerr := tmp.Close(); werr == nil {
 		werr = cerr
@@ -138,7 +170,7 @@ func appendJSON(path string, item json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	serr := d.Sync()
+	serr := s.sync(d)
 	if cerr := d.Close(); serr == nil {
 		serr = cerr
 	}
