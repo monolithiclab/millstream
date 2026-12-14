@@ -16,6 +16,7 @@ import (
 	"github.com/alecthomas/kong"
 
 	"github.com/monolithiclab/millstream/internal/runtime/exec"
+	"github.com/monolithiclab/millstream/internal/stock"
 	"github.com/monolithiclab/millstream/internal/store"
 )
 
@@ -166,6 +167,7 @@ type CLI struct {
 
 // Main runs the CLI and returns the process exit code.
 func Main(ctx context.Context, argv []string, stdio IO, version string) int {
+	stock.Version = version // once per process: Run, which the tests call concurrently, leaves it alone
 	return Run(ctx, argv, stdio, version, nil)
 }
 

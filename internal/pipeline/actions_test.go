@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/monolithiclab/millstream/internal/stock"
 )
 
 // fakeRegistry stands in for the M2 registry resolver.
@@ -199,6 +201,7 @@ func TestResolveErrors(t *testing.T) {
 func TestResolveStock(t *testing.T) {
 	t.Parallel()
 	pkg := memPackage(t, [][2]string{{"pipeline.yaml", minimalPipeline}}...)
+	digests := map[string]bool{}
 	for _, name := range []string{"http-fetch", "sink-file", "sink-webhook"} {
 		ref := "millstream/" + name
 		a, err := Resolver{}.Resolve(pkg, ref)
@@ -210,13 +213,17 @@ func TestResolveStock(t *testing.T) {
 			effects = EffectsNone
 		}
 		if a.Ref != ref || a.Name != ref || a.Kind != KindExec || a.Effects != effects || a.Dir != "" ||
-			a.Lifecycle != LifecycleLong || a.Config == nil ||
+			a.Lifecycle != LifecycleLong || a.Config == nil || a.Version != stock.Version ||
 			!reflect.DeepEqual(a.Command, []string{"millstream", "action", name}) {
 			t.Errorf("%s: %+v", ref, a)
 		}
+		digests[a.ContentDigest(pkg)] = true
 		if a.DirOn(pkg.Dir) != "" {
 			t.Errorf("%s runs in %q, want its delivery's working directory", ref, a.DirOn(pkg.Dir))
 		}
+	}
+	if len(digests) != 3 {
+		t.Errorf("digests %v, want one per stock action", digests)
 	}
 	for ref, want := range map[string]string{
 		"millstream/nope":         "want one of http-fetch, sink-file, sink-webhook",

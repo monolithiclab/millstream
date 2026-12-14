@@ -232,7 +232,7 @@ func resolve(r pipeline.ActionResolver, pkg *pipeline.Package, ref string) *reso
 			"action %s is of kind %s: this build runs exec, container and agent actions only", ref, a.Kind)}
 	}
 	ra := &resolvedAction{a: a, dir: a.DirOn(pkg.Dir), pkgDir: pkg.Dir,
-		digest: pkg.ActionDigest(a.Dir)}
+		digest: a.ContentDigest(pkg)}
 	if a.Kind == pipeline.KindContainer {
 		ra.digest = a.ImageDigest // the image is the action's content
 	}

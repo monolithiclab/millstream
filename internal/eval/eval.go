@@ -311,7 +311,7 @@ func Invoke(ctx context.Context, opts Options, name string, input any, config, v
 func ProcessSpec(opts Options, config, vars map[string]any) exec.Spec {
 	a := opts.Action
 	spec := exec.Spec{
-		Action: a.Name, Version: a.Version, Kind: a.Kind, Digest: opts.Package.ActionDigest(a.Dir),
+		Action: a.Name, Version: a.Version, Kind: a.Kind, Digest: a.ContentDigest(opts.Package),
 		Command: slices.Clone(a.Command), Lifecycle: a.Lifecycle, Config: config, Vars: vars,
 	}
 	if a.Kind == pipeline.KindContainer {

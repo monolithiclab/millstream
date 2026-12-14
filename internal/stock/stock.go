@@ -4,9 +4,9 @@
 package stock
 
 import (
-	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -14,6 +14,12 @@ import (
 
 	millstream "github.com/monolithiclab/millstream/sdk/go"
 )
+
+// Version is the running binary's version, which every stock action takes as its own: cli.Main sets it at startup.
+var Version = "dev"
+
+// ErrUnknown marks a name that is not a stock action.
+var ErrUnknown = errors.New("no stock action")
 
 // manifests holds <name>/action.yaml for each stock action.
 //
@@ -46,19 +52,18 @@ func Manifest(name string) (data []byte, ok bool) {
 	return data, err == nil
 }
 
-// Run serves the action protocol for the stock action name over stdin and stdout until shutdown, and returns the
-// exit status: 2 for an unknown name, 1 when the protocol broke, reported on stderr.
-func Run(_ context.Context, name, version string, stdin io.Reader, stdout, stderr io.Writer) int {
+// Run serves the action protocol for the stock action name over stdin and stdout until shutdown. An unknown name
+// is an ErrUnknown that lists the stock actions; a broken protocol is an error too. The handlers log to the
+// process's stderr through the SDK's logger.
+func Run(name string, stdin io.Reader, stdout io.Writer) error {
 	newHandler, ok := handlers[name]
 	if !ok {
-		fmt.Fprintf(stderr, "no stock action %q: want one of %s\n", name, strings.Join(Names(), ", "))
-		return 2
+		return fmt.Errorf("%w %q: want one of %s", ErrUnknown, name, strings.Join(Names(), ", "))
 	}
-	if err := millstream.RunWithIO(stdin, stdout, newHandler(version)); err != nil {
-		fmt.Fprintf(stderr, "stock action %s: %v\n", name, err)
-		return 1
+	if err := millstream.RunWithIO(stdin, stdout, newHandler(Version)); err != nil {
+		return fmt.Errorf("stock action %s: %w", name, err)
 	}
-	return 0
+	return nil
 }
 
 // notImplemented is the handler of a stock action not written yet: every item fails.

@@ -197,7 +197,7 @@ func recordEval(rt *Runtime, opts eval.Options, results []eval.Result) (map[stri
 				previous[p.Case] = p.Score
 			}
 		}
-		digest := opts.Package.ActionDigest(opts.Action.Dir)
+		digest := opts.Action.ContentDigest(opts.Package)
 		rows := make([]store.EvalResult, len(results))
 		for i, r := range results {
 			rows[i] = store.EvalResult{Action: opts.Action.Name, ActionDigest: digest, Case: r.Case, Score: r.Score}

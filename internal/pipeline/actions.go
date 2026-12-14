@@ -88,6 +88,18 @@ type Action struct {
 	Unpinned bool
 	// Agent is an agent action's runtime.agent, nil for other kinds.
 	Agent *AgentRuntime
+	// Digest is the content hash of an action without a directory: a stock action's manifest and the binary's
+	// version. Empty for the others, whose content is their directory (ContentDigest).
+	Digest string
+}
+
+// ContentDigest identifies what the action runs in the package pkg: Digest when it has one, else the hash of its
+// directory (Package.ActionDigest).
+func (a *Action) ContentDigest(pkg *Package) string {
+	if a.Digest != "" {
+		return a.Digest
+	}
+	return pkg.ActionDigest(a.Dir)
 }
 
 // DirOn returns the action directory on disk for the package at pkgDir: empty for an action without one, a stock
@@ -151,7 +163,7 @@ func (r Resolver) Resolve(pkg *Package, ref string) (*Action, error) {
 }
 
 // stockAction reads the embedded manifest of the stock action ref names. It has no directory: its command is the
-// running binary's, and it runs in its delivery's working directory.
+// running binary's, it runs in its delivery's working directory, and its version is the binary's.
 func stockAction(ref string) (*Action, error) {
 	name := strings.TrimPrefix(ref, StockNamespace+"/")
 	if strings.Contains(name, "@") {
@@ -165,7 +177,8 @@ func stockAction(ref string) (*Action, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stock action %s: %w", ref, err)
 	}
-	a.Ref = ref
+	a.Ref, a.Version = ref, stock.Version
+	a.Digest = "sha256:" + hashFiles(map[string][]byte{ManifestFile: data, "version": []byte(stock.Version)})
 	if err := (Resolver{}).finish(&Package{Files: map[string][]byte{}}, a, schemas); err != nil {
 		return nil, fmt.Errorf("stock action %s: %w", ref, err)
 	}

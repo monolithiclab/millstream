@@ -2,6 +2,7 @@ package stock
 
 import (
 	"bytes"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -30,12 +31,11 @@ func TestManifests(t *testing.T) {
 	}
 }
 
-// TestRunUnknown: an unknown name exits with the usage status and lists the stock actions.
+// TestRunUnknown: an unknown name is ErrUnknown, which lists the stock actions.
 func TestRunUnknown(t *testing.T) {
 	t.Parallel()
-	var out, errOut bytes.Buffer
-	if code := Run(t.Context(), "nope", "dev", strings.NewReader(""), &out, &errOut); code != 2 ||
-		!strings.Contains(errOut.String(), "http-fetch, sink-file, sink-webhook") {
-		t.Errorf("exit %d, stderr %q", code, errOut.String())
+	err := Run("nope", strings.NewReader(""), new(bytes.Buffer))
+	if !errors.Is(err, ErrUnknown) || !strings.Contains(err.Error(), "http-fetch, sink-file, sink-webhook") {
+		t.Errorf("err = %v", err)
 	}
 }
