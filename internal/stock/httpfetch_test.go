@@ -55,21 +55,14 @@ func runFetch(t *testing.T, base, config string, payloads ...string) {
 }
 
 // runGolden drives the stock action name's handler h through the SDK's protocol loop with config (JSON, %s replaced
-// by base) and one item per payload, delivery dl_<n> with idempotency key ik_<n>, and checks the transcript, base
+// by base) and one item per payload (transcript), and checks the transcript, base
 // replaced by SERVER (any other server's host:port by HOST), against testdata/<name>/<test>.golden, where <test> is
 // the test's name after prefix. It returns the transcript.
 func runGolden(t *testing.T, name, prefix string, h millstream.Handler, base, config string, payloads ...string) string {
 	t.Helper()
-	config = strings.ReplaceAll(config, "%s", base)
-	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/` + name + `","config":` + config +
-		`,"vars":{"site":"example.com","page":2}}`}
-	for i, p := range payloads {
-		n := string(rune('1' + i))
-		lines = append(lines, `{"type":"item","delivery":"dl_`+n+`","id":"it_1","key":"k",`+
-			`"payload":`+p+`,"attempt":1,"idempotencyKey":"ik_`+n+`"}`)
-	}
+	in := transcript(name, strings.ReplaceAll(config, "%s", base), payloads...)
 	var out strings.Builder
-	if err := millstream.RunWithIO(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, h); err != nil {
+	if err := millstream.RunWithIO(strings.NewReader(in), &out, h); err != nil {
 		t.Fatal(err)
 	}
 	got := tempPath.ReplaceAllString(out.String(), `"path":"BODY"`)

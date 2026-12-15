@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -13,29 +14,27 @@ import (
 )
 
 // runSink drives sink-file through the SDK's protocol loop with config (JSON, %s replaced by path) and one item per
-// payload, and returns the transcript's lines.
+// payload (transcript), and returns the transcript's lines.
 func runSink(t *testing.T, path, config string, payloads ...string) []string {
 	t.Helper()
-	return runSinkWith(t, &sinkFile{sync: noSync}, path, config, payloads...)
+	got, err := runSinkWith(&sinkFile{sync: noSync}, path, config, payloads...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
 }
 
 // noSync skips the sync, which costs milliseconds on a laptop's disk.
 func noSync(*os.File) error { return nil }
 
-// runSinkWith is runSink with the handler s.
-func runSinkWith(t *testing.T, s *sinkFile, path, config string, payloads ...string) []string {
-	t.Helper()
-	h := s.handler()
-	config = strings.ReplaceAll(config, "%s", filepath.ToSlash(path))
-	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/sink-file","config":` + config + `,"vars":{}}`}
-	for i, p := range payloads {
-		lines = append(lines, `{"type":"item","delivery":"dl_`+string(rune('1'+i))+`","id":"it_1","key":"k","payload":`+p+`,"attempt":1}`)
-	}
+// runSinkWith is runSink with the handler s, returning a broken protocol as an error, so goroutines can call it.
+func runSinkWith(s *sinkFile, path, config string, payloads ...string) ([]string, error) {
+	in := transcript("sink-file", strings.ReplaceAll(config, "%s", filepath.ToSlash(path)), payloads...)
 	var out strings.Builder
-	if err := millstream.RunWithIO(strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, h); err != nil {
-		t.Fatal(err)
+	if err := millstream.RunWithIO(strings.NewReader(in), &out, s.handler()); err != nil {
+		return nil, err
 	}
-	return strings.Split(strings.TrimSpace(out.String()), "\n")
+	return strings.Split(strings.TrimSpace(out.String()), "\n"), nil
 }
 
 func readFile(t *testing.T, path string) string {
@@ -183,9 +182,12 @@ func Test_sinkFileConcurrent(t *testing.T) {
 				defer wg.Done()
 				payloads := make([]string, items)
 				for i := range payloads {
-					payloads[i] = `{"w":` + string(rune('0'+w)) + `,"i":` + string(rune('0'+i)) + `}`
+					payloads[i] = `{"w":` + strconv.Itoa(w) + `,"i":` + strconv.Itoa(i) + `}`
 				}
-				runSink(t, path, `{"path":"%s","format":"`+format+`"}`, payloads...)
+				if _, err := runSinkWith(&sinkFile{sync: noSync}, path, `{"path":"%s","format":"`+format+`"}`,
+					payloads...); err != nil {
+					t.Error(err)
+				}
 			}()
 		}
 		wg.Wait()
@@ -213,12 +215,18 @@ func Test_sinkFileSyncGatesDone(t *testing.T) {
 	for format, want := range map[string]int{"jsonl": 1, "json": 2} {
 		var n int
 		counting := &sinkFile{sync: func(*os.File) error { n++; return nil }}
-		runSinkWith(t, counting, filepath.Join(t.TempDir(), "o"), `{"path":"%s","format":"`+format+`"}`, `{}`)
+		if _, err := runSinkWith(counting, filepath.Join(t.TempDir(), "o"), `{"path":"%s","format":"`+format+`"}`,
+			`{}`); err != nil {
+			t.Fatal(err)
+		}
 		if n != want {
 			t.Errorf("%s: %d syncs, want %d", format, n, want)
 		}
 		failing := &sinkFile{sync: func(*os.File) error { return errors.New("disk gone") }}
-		got := runSinkWith(t, failing, filepath.Join(t.TempDir(), "o"), `{"path":"%s","format":"`+format+`"}`, `{}`)
+		got, err := runSinkWith(failing, filepath.Join(t.TempDir(), "o"), `{"path":"%s","format":"`+format+`"}`, `{}`)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if len(got) != 2 || !strings.Contains(got[1], `"retryable":true`) || strings.Contains(got[1], `"done"`) {
 			t.Errorf("%s: transcript %q", format, got)
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -38,4 +39,17 @@ func TestRunUnknown(t *testing.T) {
 	if !errors.Is(err, ErrUnknown) || !strings.Contains(err.Error(), "http-fetch, sink-file, sink-webhook") {
 		t.Errorf("err = %v", err)
 	}
+}
+
+// transcript is the protocol input for the stock action name: hello with config and the vars site and page, then one
+// item per payload, delivery dl_<n> with idempotency key ik_<n>, n counting from 1.
+func transcript(name, config string, payloads ...string) string {
+	lines := []string{`{"type":"hello","protocol":1,"action":"millstream/` + name + `","config":` + config +
+		`,"vars":{"site":"example.com","page":2}}`}
+	for i, p := range payloads {
+		n := strconv.Itoa(i + 1)
+		lines = append(lines, `{"type":"item","delivery":"dl_`+n+`","id":"it_1","key":"k",`+
+			`"payload":`+p+`,"attempt":1,"idempotencyKey":"ik_`+n+`"}`)
+	}
+	return strings.Join(lines, "\n") + "\n"
 }
