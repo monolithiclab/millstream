@@ -232,23 +232,37 @@ func Test_httpFetchLoop(t *testing.T) {
 	runFetch(t, srv.URL, `{"url":"%s/loop"}`, `{}`)
 }
 
-// Test_httpFetchArtifactText: a text body that is not UTF-8, or whose output would not fit a protocol line, is the
-// artifact body, as a binary body is.
+// Test_httpFetchArtifactText: a text body that is not UTF-8 is the artifact body, as a binary body is. Test_inline
+// covers a body whose output would not fit a protocol line.
 func Test_httpFetchArtifactText(t *testing.T) {
 	workdir := t.TempDir()
 	t.Setenv("MILLSTREAM_WORKDIR", workdir)
-	big := strings.Repeat("<", maxOutput/6+1) // each < is escaped as \u003c
-	srv, _ := fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/latin1" {
-			reply(http.StatusOK, "text/html; charset=iso-8859-1", "Ch\xe2teau")(w, r)
-			return
-		}
-		reply(http.StatusOK, "text/html", big)(w, r)
-	})
-	runFetch(t, srv.URL, `{"urlExpr":"'%s' + item.path"}`, `{"path":"/latin1"}`, `{"path":"/big"}`)
+	srv, _ := fetchServer(t, reply(http.StatusOK, "text/html; charset=iso-8859-1", "Ch\xe2teau"))
+	runFetch(t, srv.URL, `{"url":"%s/latin1"}`, `{}`)
 	files, err := filepath.Glob(filepath.Join(workdir, "http-fetch-*"))
-	if err != nil || len(files) != 2 {
+	if err != nil || len(files) != 1 {
 		t.Fatalf("files %v, %v", files, err)
+	}
+}
+
+// Test_inline: a text body is inline while its output fits the limit, a protocol line in production, escapes
+// counted; one byte over and it is not.
+func Test_inline(t *testing.T) {
+	t.Parallel()
+	head, err := json.Marshal(&fetchOutput{URL: "https://example.com/", Status: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := []byte(strings.Repeat("<", 10)) // each < is escaped as \u003c, 6 bytes
+	fits := len(head) + len(`,"body":`) + 2 + 60
+	for _, tt := range []struct {
+		limit int
+		want  bool
+	}{{fits, true}, {fits - 1, false}} {
+		out := fetchOutput{URL: "https://example.com/", Status: 200}
+		if got := inline(&out, body, tt.limit); got != tt.want || (out.Body != nil) != tt.want {
+			t.Errorf("limit %d: inline %v, body set %v; want %v", tt.limit, got, out.Body != nil, tt.want)
+		}
 	}
 }
 

@@ -1,5 +1,3 @@
 {"type":"ready"}
 {"type":"emit","delivery":"dl_1","payload":{"url":"SERVER/latin1","status":200,"headers":{"Content-Length":"7","Content-Type":"text/html; charset=iso-8859-1"}},"artifacts":[{"name":"body.html","path":"BODY"}]}
 {"type":"done","delivery":"dl_1"}
-{"type":"emit","delivery":"dl_2","payload":{"url":"SERVER/big","status":200,"headers":{"Content-Type":"text/html"}},"artifacts":[{"name":"body.html","path":"BODY"}]}
-{"type":"done","delivery":"dl_2"}

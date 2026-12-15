@@ -241,6 +241,20 @@ first is missing: identity, an accountable owner per agent, and records their ow
 - Live streams exhaust Chrome's six HTTP/1.1 connections per host: each page holds one or two server-sent event
   streams, sockets of left pages drain slowly (7 open, 3 after a minute), and several tabs hit the cap; the run page
   then stays on its skeletons. Fix: one multiplexed stream per tab, or HTTP/2 (API change).
+- Stock actions (M6), left from their review:
+  - `http-fetch` holds a body in memory up to `maxBytes` (256 MiB at most). It could stream a body bound for the
+    `body` artifact straight to its file.
+  - Neither HTTP action cancels its request when the delivery is cancelled: the SDK's `Context` carries no
+    cancellation, so a request runs until `timeoutSec`.
+  - `bodyExpr` and `urlExpr` see an empty `run`. The SDK does not pass the run's id to an action.
+  - The SDK decodes `hello.vars` with plain `encoding/json`, so a whole-number variable above 2^53 is rounded before
+    an action sees it; item payloads are exact.
+  - The SDK could write an artifact from bytes (`Context.ArtifactBytes`); `http-fetch` looks up
+    `MILLSTREAM_WORKDIR` itself today.
+  - Write-then-rename, directory sync and `flock` exist in `internal/store/sqlite`, `internal/agent`,
+    `internal/cli` and `internal/stock`; one small file-system package would hold them once.
+  - The resolver could fill every action's digest (local, stock, container), which removes `ContentDigest(pkg)` and
+    the `Dir == ""` checks in sandbox, backtest and proposals.
 
 ## Execution (icebox)
 

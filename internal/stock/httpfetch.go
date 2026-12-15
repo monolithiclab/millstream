@@ -170,7 +170,7 @@ func (f *fetcher) fetch(c millstream.Context, item json.RawMessage) (fetchOutput
 		return fetchOutput{}, fmt.Errorf("%s %s: the body is over maxBytes %d", f.cfg.Method, target, f.cfg.MaxBytes)
 	}
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if isText(mediaType) && inline(&out, body) || len(body) == 0 {
+	if isText(mediaType) && inline(&out, body, maxOutput) || len(body) == 0 {
 		return out, nil
 	}
 	return out, attachBody(c, mediaType, body)
@@ -179,7 +179,7 @@ func (f *fetcher) fetch(c millstream.Context, item json.RawMessage) (fetchOutput
 // inline puts body in out when it is valid UTF-8 and out still fits a protocol line, and reports whether it did.
 // The body's encoded size is bounded rather than measured: marshalling a large body only to measure it costs as
 // much as emitting it.
-func inline(out *fetchOutput, body []byte) bool {
+func inline(out *fetchOutput, body []byte, limit int) bool {
 	if !utf8.Valid(body) {
 		return false
 	}
@@ -189,7 +189,7 @@ func inline(out *fetchOutput, body []byte) bool {
 	}
 	// 6 bytes is the most one input byte encodes to, so a body that fits at that rate needs no scan.
 	size := len(head) + len(`,"body":`) + 2
-	if size+len(body)*6 > maxOutput && size-2+quotedLenBound(body) > maxOutput {
+	if size+len(body)*6 > limit && size-2+quotedLenBound(body) > limit {
 		return false
 	}
 	s := string(body)
@@ -264,9 +264,20 @@ func attachBody(c millstream.Context, mediaType string, body []byte) error {
 	return c.Artifact(name, file.Name())
 }
 
-// extension is mediaType's file extension, "" when unknown. mime.ExtensionsByType lists them sorted, the host's
-// mime.types included (text/html gives .ehtml first on macOS), so the subtype's own extension wins when listed.
+// extensions holds the usual media types' extensions, so they never depend on the host's mime.types (which gives
+// text/html .ehtml on macOS) and the first fetch does not read it from disk.
+var extensions = map[string]string{
+	"application/json": ".json", "application/pdf": ".pdf", "application/xml": ".xml", "image/gif": ".gif",
+	"image/jpeg": ".jpg", "image/png": ".png", "image/svg+xml": ".svg", "image/webp": ".webp", "text/csv": ".csv",
+	"text/html": ".html", "text/plain": ".txt", "text/xml": ".xml",
+}
+
+// extension is mediaType's file extension, "" when unknown: from extensions, else from mime.ExtensionsByType, which
+// lists them sorted, the host's mime.types included, so the subtype's own extension wins when listed.
 func extension(mediaType string) string {
+	if ext, ok := extensions[mediaType]; ok {
+		return ext
+	}
 	exts, _ := mime.ExtensionsByType(mediaType)
 	if len(exts) == 0 {
 		return ""
