@@ -338,13 +338,18 @@ func (v Validator) compare(ctx context.Context, pipelineName, step string, base,
 	return rep
 }
 
-// cases loads the eval cases of a local action of pkg, with the action resolved.
+// cases loads the eval cases of an action of pkg, with the action resolved. An action without a directory in the
+// package (stock or registry) has none.
 func (v Validator) cases(s side, ref string) ([]*eval.Case, *pipeline.Action, error) {
 	act, err := s.resolver.Resolve(s.pkg, ref)
 	if err != nil {
 		return nil, nil, fmt.Errorf("resolve %s: %w", ref, err)
 	}
-	cases, err := eval.Load(filepath.Join(s.pkg.Dir, filepath.FromSlash(act.Dir)))
+	dir := act.DirOn(s.pkg.Dir)
+	if dir == "" {
+		return nil, act, nil
+	}
+	cases, err := eval.Load(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the evals of %s: %w", ref, err)
 	}
@@ -364,8 +369,8 @@ func (v Validator) run(ctx context.Context, pipelineName string, s side, ref str
 	if opts.Mode == "" {
 		opts.Mode = agent.ModeReplay
 	}
-	if opts.Mode != agent.ModeLive {
-		opts.Dir = filepath.Join(pkg.Dir, filepath.FromSlash(act.Dir), filepath.FromSlash(eval.RecordingsDir))
+	if dir := act.DirOn(pkg.Dir); opts.Mode != agent.ModeLive && dir != "" {
+		opts.Dir = filepath.Join(dir, filepath.FromSlash(eval.RecordingsDir))
 	}
 	if e.Env != nil {
 		opts.Env = e.Env(pipelineName)

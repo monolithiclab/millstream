@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -341,5 +342,23 @@ func TestUnreferencedCodeSandboxed(t *testing.T) {
 		if len(box.dirs) != 1 || !slices.Equal(box.dirs[0], []string{c.dir}) {
 			t.Fatalf("%s: sandboxed %q, want %s", c.name, box.dirs, c.dir)
 		}
+	}
+}
+
+// TestCasesWithoutDir: an action without a directory, a stock one here, has no eval cases, though the package's own
+// root holds an evals directory.
+func TestCasesWithoutDir(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "evals"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "evals", "root.yaml"), []byte("input: {}\nassert: [true]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := side{pkg: &pipeline.Package{Dir: dir}, resolver: pipeline.Resolver{}}
+	cases, act, err := Validator{}.cases(s, "millstream/sink-file")
+	if err != nil || act == nil || len(cases) != 0 {
+		t.Errorf("%d cases, action found %t, %v", len(cases), act != nil, err)
 	}
 }
