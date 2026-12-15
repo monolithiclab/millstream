@@ -7,11 +7,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/monolithiclab/millstream/internal/expr"
@@ -92,28 +90,23 @@ func newFetcher(c millstream.Context, version string) (*fetcher, error) {
 	if cfg.Method != http.MethodGet && cfg.Method != http.MethodHead {
 		return nil, fmt.Errorf("config: method %q: want GET or HEAD", cfg.Method)
 	}
-	if cfg.TimeoutSec == 0 {
-		cfg.TimeoutSec = 30
-	}
-	if cfg.TimeoutSec < 1 || cfg.TimeoutSec > 300 {
-		return nil, fmt.Errorf("config: timeoutSec %d: want 1 to 300", cfg.TimeoutSec)
-	}
 	if cfg.MaxBytes == 0 {
 		cfg.MaxBytes = 8 << 20
 	}
 	if cfg.MaxBytes < 1 || cfg.MaxBytes > maxBytesLimit {
 		return nil, fmt.Errorf("config: maxBytes %d: want 1 to %d", cfg.MaxBytes, maxBytesLimit)
 	}
-	client := newHTTPClient(time.Duration(cfg.TimeoutSec) * time.Second)
-	client.CheckRedirect = sameOrigin
-	f := &fetcher{cfg: cfg, client: client, userAgent: "millstream/" + version}
+	timeout, err := httpTimeout(cfg.TimeoutSec)
+	if err != nil {
+		return nil, err
+	}
+	f := &fetcher{cfg: cfg, client: newHTTPClient(timeout, sameOrigin), userAgent: "millstream/" + version}
 	if cfg.URL != "" {
 		if err := checkURL(cfg.URL); err != nil {
 			return nil, fmt.Errorf("config: %w", err)
 		}
 		return f, nil
 	}
-	var err error
 	if f.urlExpr, err = expr.CompileString(cfg.URLExpr); err != nil {
 		return nil, fmt.Errorf("config: urlExpr: %w", err)
 	}
@@ -121,12 +114,6 @@ func newFetcher(c millstream.Context, version string) (*fetcher, error) {
 		return nil, err
 	}
 	return f, nil
-}
-
-// newHTTPClient is the client a stock action makes once per process: every request, body included, within
-// timeout. Each caller sets its own redirect policy.
-func newHTTPClient(timeout time.Duration) *http.Client {
-	return &http.Client{Timeout: timeout}
 }
 
 // sameOrigin is http-fetch's redirect policy: it follows a redirect to the first request's scheme, host and port
@@ -140,39 +127,6 @@ func sameOrigin(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
 	return nil
-}
-
-// checkURL accepts an absolute http or https URL.
-func checkURL(s string) error {
-	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("url %q: want an absolute http or https URL", s)
-	}
-	return nil
-}
-
-// exprItem is the item and its envelope as an item expression sees them in the engine: integral numbers are int64.
-func exprItem(c millstream.Context, item json.RawMessage) (any, expr.Envelope, error) {
-	v, err := expr.DecodeValue(string(item))
-	if err != nil {
-		return nil, expr.Envelope{}, fmt.Errorf("decode input: %w", err)
-	}
-	info := c.Item()
-	return v, expr.Envelope{ID: info.ID, Key: info.Key, Attempt: info.Attempt}, nil
-}
-
-// exprVars is the run's vars as an expression sees them in the engine: the SDK decodes every number as a float64, so
-// they are decoded again with integral numbers as int64.
-func exprVars(c millstream.Context) (map[string]any, error) {
-	b, err := json.Marshal(c.Vars())
-	if err != nil {
-		return nil, fmt.Errorf("vars: %w", err)
-	}
-	v, err := expr.DecodeValue(string(b))
-	if err != nil {
-		return nil, fmt.Errorf("vars: %w", err)
-	}
-	return v.(map[string]any), nil
 }
 
 // fetch fetches item's URL. A network error or a 5xx is retryable; any other status is an output.
@@ -189,10 +143,7 @@ func (f *fetcher) fetch(c millstream.Context, item json.RawMessage) (fetchOutput
 	for k, v := range f.cfg.Headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := f.client.Do(req)
-	if urlErr := (*url.Error)(nil); errors.As(err, &urlErr) {
-		err = urlErr.Err // without its own copy of the method and URL
-	}
+	resp, err := send(f.client, req)
 	if err != nil {
 		err = fmt.Errorf("%s %s: %w", f.cfg.Method, target, err)
 		if errors.Is(err, errTooManyRedirects) {
@@ -200,7 +151,7 @@ func (f *fetcher) fetch(c millstream.Context, item json.RawMessage) (fetchOutput
 		}
 		return fetchOutput{}, millstream.Retryable(err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer closeBody(resp)
 	if resp.StatusCode >= 500 {
 		return fetchOutput{}, millstream.Retryable(fmt.Errorf("%s %s: %s", f.cfg.Method, target, resp.Status))
 	}

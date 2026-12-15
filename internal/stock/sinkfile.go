@@ -33,13 +33,11 @@ func newSinkFile(string) millstream.Handler {
 
 func (s *sinkFile) handler() millstream.Handler {
 	var (
-		cfg    sinkConfig
+		cfg    *sinkConfig
 		cfgErr error
-		loaded bool
 	)
 	return millstream.MapHandler(func(c millstream.Context, item json.RawMessage) ([]struct{}, error) {
-		if !loaded {
-			loaded = true
+		if cfg == nil && cfgErr == nil {
 			cfg, cfgErr = newSinkConfig(c)
 		}
 		if cfgErr != nil {
@@ -49,7 +47,7 @@ func (s *sinkFile) handler() millstream.Handler {
 		if err := json.Compact(&compact, item); err != nil {
 			return nil, fmt.Errorf("item: %w", err)
 		}
-		err := s.write(cfg, compact.Bytes())
+		err := s.write(*cfg, compact.Bytes())
 		if err == nil {
 			return nil, nil
 		}
@@ -76,22 +74,22 @@ func (s *sinkFile) write(cfg sinkConfig, item []byte) error {
 	return s.appendJSONL(cfg.Path, item)
 }
 
-func newSinkConfig(c millstream.Context) (sinkConfig, error) {
+func newSinkConfig(c millstream.Context) (*sinkConfig, error) {
 	var cfg sinkConfig
 	if err := c.ConfigInto(&cfg); err != nil {
-		return cfg, fmt.Errorf("config: %w", err)
+		return nil, fmt.Errorf("config: %w", err)
 	}
 	if !filepath.IsAbs(cfg.Path) {
-		return cfg, fmt.Errorf("config: path %q: must be absolute, as a stock action's working directory is scratch space emptied before each delivery", cfg.Path)
+		return nil, fmt.Errorf("config: path %q: must be absolute, as a stock action's working directory is scratch space emptied before each delivery", cfg.Path)
 	}
 	switch cfg.Format {
 	case "":
 		cfg.Format = "jsonl"
 	case "jsonl", "json":
 	default:
-		return cfg, fmt.Errorf("config: format %q: want jsonl or json", cfg.Format)
+		return nil, fmt.Errorf("config: format %q: want jsonl or json", cfg.Format)
 	}
-	return cfg, nil
+	return &cfg, nil
 }
 
 // appendJSONL appends item as one line and syncs it. The file is created when missing, but not its directory. A

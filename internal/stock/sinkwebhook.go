@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"time"
 
 	"github.com/monolithiclab/millstream/internal/expr"
 	millstream "github.com/monolithiclab/millstream/sdk/go"
@@ -21,9 +18,6 @@ type webhookConfig struct {
 	BodyExpr   string            `json:"bodyExpr"`
 	TimeoutSec int               `json:"timeoutSec"`
 }
-
-// drainBytes is the most of a response body read so the connection can be reused; a longer one closes it.
-const drainBytes = 64 << 10
 
 // webhook is sink-webhook set up from its config, once per process.
 type webhook struct {
@@ -63,17 +57,13 @@ func newWebhook(c millstream.Context, version string) (*webhook, error) {
 	if err := checkURL(cfg.URL); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	if cfg.TimeoutSec == 0 {
-		cfg.TimeoutSec = 30
+	timeout, err := httpTimeout(cfg.TimeoutSec)
+	if err != nil {
+		return nil, err
 	}
-	if cfg.TimeoutSec < 1 || cfg.TimeoutSec > 300 {
-		return nil, fmt.Errorf("config: timeoutSec %d: want 1 to 300", cfg.TimeoutSec)
-	}
-	client := newHTTPClient(time.Duration(cfg.TimeoutSec) * time.Second)
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	w := &webhook{cfg: cfg, client: client, userAgent: "millstream/" + version}
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	w := &webhook{cfg: cfg, client: newHTTPClient(timeout, noRedirect), userAgent: "millstream/" + version}
 	if cfg.BodyExpr != "" {
-		var err error
 		if w.bodyExpr, err = expr.CompileValue(cfg.BodyExpr); err != nil {
 			return nil, fmt.Errorf("config: bodyExpr: %w", err)
 		}
@@ -103,17 +93,11 @@ func (w *webhook) post(c millstream.Context, payload json.RawMessage) error {
 	if key := c.Item().IdempotencyKey; key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
-	resp, err := w.client.Do(req)
-	if urlErr := (*url.Error)(nil); errors.As(err, &urlErr) {
-		err = urlErr.Err // without its own copy of the method and URL
-	}
+	resp, err := send(w.client, req)
 	if err != nil {
 		return millstream.Retryable(fmt.Errorf("POST %s: %w", w.cfg.URL, err))
 	}
-	defer func() {
-		_, _ = io.CopyN(io.Discard, resp.Body, drainBytes)
-		_ = resp.Body.Close()
-	}()
+	defer closeBody(resp)
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}
