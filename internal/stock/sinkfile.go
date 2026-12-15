@@ -127,15 +127,16 @@ func (s *sinkFile) appendJSONL(path string, item []byte) error {
 // errNotArray marks an existing file that is not a JSON array.
 var errNotArray = errors.New("not a JSON array")
 
-// appendJSON adds item to the JSON array in path, creating it when missing. The array is rewritten through a
-// temporary file in the same directory, renamed over path, and the directory synced, so the file is a valid array at
-// every moment.
+// appendJSON adds item to the JSON array in path, creating it when missing or empty. The array is rewritten through
+// a temporary file in the same directory, renamed over path, and the directory synced, so the file is a valid array
+// at every moment.
 func (s *sinkFile) appendJSON(path string, item []byte) error {
 	var items []json.RawMessage
 	switch data, err := os.ReadFile(path); { // #nosec G304 -- the configured path
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		return err
+	case len(data) == 0: // created empty, as by touch: an empty array
 	default:
 		if err := json.Unmarshal(data, &items); err != nil {
 			return fmt.Errorf("%s: %w: %w", path, errNotArray, err)

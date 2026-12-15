@@ -156,6 +156,19 @@ func Test_sinkFileNotArray(t *testing.T) {
 	}
 }
 
+// Test_sinkFileEmptyJSON: an existing empty json file, as touch leaves it, is an empty array, not a foreign file.
+func Test_sinkFileEmptyJSON(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "out.json")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantDone(t, runSink(t, path, `{"path":"%s","format":"json"}`, `{"id":"L1"}`), 1)
+	if got, want := readFile(t, path), "[{\"id\":\"L1\"}]\n"; got != want {
+		t.Errorf("file %q, want %q", got, want)
+	}
+}
+
 // Test_sinkFileTornTail: a last line left without its newline ends before the next item, which has its own line.
 func Test_sinkFileTornTail(t *testing.T) {
 	t.Parallel()
