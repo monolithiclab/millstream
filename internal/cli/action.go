@@ -9,7 +9,7 @@ import (
 // ActionCmd is "millstream action <name>", hidden: the action process of the stock action a step references as
 // millstream/<name> (spec section 6.2). It speaks the action protocol on stdin and stdout; its logs go to stderr.
 type ActionCmd struct {
-	Name string `arg:"" help:"The stock action: http-fetch, sink-file or sink-webhook."`
+	Name string `arg:"" help:"The stock action's name."`
 }
 
 // Run serves the protocol until shutdown.

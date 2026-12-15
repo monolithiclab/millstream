@@ -12,12 +12,27 @@ input: {}
 config:
   type: object
   properties:
-    url: { type: string, minLength: 1 }
-    urlExpr: { type: string, minLength: 1 }
-    method: { enum: [GET, HEAD] }
-    headers: { type: object, additionalProperties: { type: string } }
-    timeoutSec: { type: integer, minimum: 1, maximum: 300 }
-    maxBytes: { type: integer, minimum: 1, maximum: 268435456 }
+    url:
+      type: string
+      minLength: 1
+      description: The absolute http or https URL to fetch for every item; never a secret, as the output holds it
+    urlExpr:
+      type: string
+      minLength: 1
+      description: CEL over item, vars and envelope giving each item's URL, in place of url
+    method: { enum: [GET, HEAD], description: The request's method, GET by default }
+    headers:
+      type: object
+      additionalProperties: { type: string }
+      description: >-
+        Request headers, over the default User-Agent; a secret goes through interpolation, as in
+        "Bearer ${secrets.apiToken}"
+    timeoutSec: { type: integer, minimum: 1, maximum: 300, description: The request's timeout, 30 by default }
+    maxBytes:
+      type: integer
+      minimum: 1
+      maximum: 268435456
+      description: The largest body accepted, 8 MiB by default; a larger one fails the item
   oneOf: [{ required: [url] }, { required: [urlExpr] }]
   additionalProperties: false
 output:
