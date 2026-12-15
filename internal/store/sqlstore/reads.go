@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/monolithiclab/millstream/internal/pipeline"
+	"github.com/monolithiclab/millstream/internal/expr"
 	"github.com/monolithiclab/millstream/internal/store"
 )
 
@@ -94,7 +94,7 @@ func scanRun(rows interface{ Scan(...any) error }) (store.Run, error) {
 		&r.Kind, &r.Generation, &vars, &sources, &r.State, &started, &settledAt, &r.CostUSD, &r.Producer); err != nil {
 		return r, fmt.Errorf("scan run: %w", err)
 	}
-	v, err := pipeline.DecodeValue(vars)
+	v, err := expr.DecodeValue(vars)
 	if err != nil {
 		return r, fmt.Errorf("run %s vars: %w", r.ID, err)
 	}

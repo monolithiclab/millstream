@@ -23,6 +23,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/monolithiclab/millstream/internal/expr"
 	"github.com/monolithiclab/millstream/internal/pipeline"
 )
 
@@ -185,7 +186,7 @@ func Withheld(examples []pipeline.LessonExample, holdout []Pair) []int {
 		for _, r := range p.Reviews {
 			sources["review/"+r] = true
 		}
-		if v, err := pipeline.DecodeValue(string(p.Input)); err == nil {
+		if v, err := expr.DecodeValue(string(p.Input)); err == nil {
 			inputs = append(inputs, v)
 		}
 	}
@@ -223,24 +224,24 @@ func excerpt(ex, v any) bool {
 	return true
 }
 
-// jsonValue is v as pipeline.DecodeValue reads it back from JSON, so that a value read from YAML compares with a
+// jsonValue is v as expr.DecodeValue reads it back from JSON, so that a value read from YAML compares with a
 // decoded payload.
 func jsonValue(v any) any {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return v
 	}
-	out, err := pipeline.DecodeValue(string(data))
+	out, err := expr.DecodeValue(string(data))
 	if err != nil {
 		return v
 	}
 	return out
 }
 
-// Canon is a JSON document's canonical text, object keys sorted and numbers as pipeline.DecodeValue reads them;
+// Canon is a JSON document's canonical text, object keys sorted and numbers as expr.DecodeValue reads them;
 // what does not decode stays as it is.
 func Canon(raw json.RawMessage) string {
-	v, err := pipeline.DecodeValue(string(raw))
+	v, err := expr.DecodeValue(string(raw))
 	if err != nil {
 		return string(raw)
 	}

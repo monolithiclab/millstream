@@ -135,7 +135,7 @@ func (e *Engine) selectItems(ctx context.Context, req ReplayRequest, sel selecti
 				continue // its payload is gone: retention or a purge left only its envelope (spec section 9.3)
 			}
 			if where != nil {
-				v, err := pipeline.DecodeValue(string(it.Payload))
+				v, err := expr.DecodeValue(string(it.Payload))
 				if err != nil {
 					return nil, fmt.Errorf("item %s: %w", it.ID, err)
 				}

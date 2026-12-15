@@ -56,14 +56,14 @@ type fetcher struct {
 
 // newHTTPFetch is http-fetch's handler. The config comes with the first delivery, so the fetcher is set up then; a
 // config error fails every delivery, not retryably.
-func newHTTPFetch(version string) millstream.Handler {
+func newHTTPFetch() millstream.Handler {
 	var (
 		f      *fetcher
 		cfgErr error
 	)
 	return millstream.MapHandler(func(c millstream.Context, item json.RawMessage) ([]fetchOutput, error) {
 		if f == nil && cfgErr == nil {
-			f, cfgErr = newFetcher(c, version)
+			f, cfgErr = newFetcher(c, Version)
 		}
 		if cfgErr != nil {
 			return nil, cfgErr
@@ -184,7 +184,12 @@ func inline(out *fetchOutput, body []byte) bool {
 		return false
 	}
 	head, err := json.Marshal(out)
-	if err != nil || len(head)+len(`,"body":`)+quotedLenBound(body) > maxOutput {
+	if err != nil {
+		return false
+	}
+	// 6 bytes is the most one input byte encodes to, so a body that fits at that rate needs no scan.
+	size := len(head) + len(`,"body":`) + 2
+	if size+len(body)*6 > maxOutput && size-2+quotedLenBound(body) > maxOutput {
 		return false
 	}
 	s := string(body)

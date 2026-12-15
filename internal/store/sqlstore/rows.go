@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/monolithiclab/millstream/internal/expr"
-	"github.com/monolithiclab/millstream/internal/pipeline"
 	"github.com/monolithiclab/millstream/internal/store"
 )
 
@@ -141,7 +140,7 @@ func (w *wtx) run(pipelineName, id string) (*runRow, error) {
 		return nil, notFound(err, "run "+id)
 	}
 	r.settled, r.startedAt = !settledAt.IsZero(), startedAt.Time
-	v, err := pipeline.DecodeValue(vars)
+	v, err := expr.DecodeValue(vars)
 	if err != nil {
 		return nil, fmt.Errorf("run %s vars: %w", id, err)
 	}
@@ -166,7 +165,7 @@ func canonical(raw json.RawMessage) (payload, error) {
 	if raw == nil {
 		raw = json.RawMessage("{}")
 	}
-	v, err := pipeline.DecodeValue(string(raw))
+	v, err := expr.DecodeValue(string(raw))
 	if err != nil {
 		return payload{}, fmt.Errorf("payload is not JSON: %w: %w", store.ErrInvalid, err)
 	}

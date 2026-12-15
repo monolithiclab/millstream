@@ -88,16 +88,16 @@ type Action struct {
 	Unpinned bool
 	// Agent is an agent action's runtime.agent, nil for other kinds.
 	Agent *AgentRuntime
-	// Digest is the content hash of an action without a directory: a stock action's manifest and the binary's
+	// digest is the content hash of an action without a directory: a stock action's manifest and the binary's
 	// version. Empty for the others, whose content is their directory (ContentDigest).
-	Digest string
+	digest string
 }
 
-// ContentDigest identifies what the action runs in the package pkg: Digest when it has one, else the hash of its
+// ContentDigest identifies what the action runs in the package pkg: its own digest when it has one, else the hash of its
 // directory (Package.ActionDigest).
 func (a *Action) ContentDigest(pkg *Package) string {
-	if a.Digest != "" {
-		return a.Digest
+	if a.digest != "" {
+		return a.digest
 	}
 	return pkg.ActionDigest(a.Dir)
 }
@@ -178,7 +178,7 @@ func stockAction(ref string) (*Action, error) {
 		return nil, fmt.Errorf("stock action %s: %w", ref, err)
 	}
 	a.Ref, a.Version = ref, stock.Version
-	a.Digest = "sha256:" + hashFiles(map[string][]byte{ManifestFile: data, "version": []byte(stock.Version)})
+	a.digest = "sha256:" + hashFiles(map[string][]byte{ManifestFile: data, "version": []byte(stock.Version)})
 	if err := (Resolver{}).finish(&Package{Files: map[string][]byte{}}, a, schemas); err != nil {
 		return nil, fmt.Errorf("stock action %s: %w", ref, err)
 	}

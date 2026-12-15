@@ -51,7 +51,7 @@ var (
 // runFetch drives http-fetch through runGolden.
 func runFetch(t *testing.T, base, config string, payloads ...string) {
 	t.Helper()
-	_ = runGolden(t, "http-fetch", "Test_httpFetch", newHTTPFetch("1.2.3"), base, config, payloads...)
+	_ = runGolden(t, "http-fetch", "Test_httpFetch", newHTTPFetch(), base, config, payloads...)
 }
 
 // runGolden drives the stock action name's handler h through the SDK's protocol loop with config (JSON, %s replaced

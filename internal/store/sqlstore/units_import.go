@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/monolithiclab/millstream/internal/expr"
 	"github.com/monolithiclab/millstream/internal/failpoint"
 	"github.com/monolithiclab/millstream/internal/ids"
 	"github.com/monolithiclab/millstream/internal/pipeline"
@@ -151,7 +152,7 @@ func (w *wtx) importRun(imp importer, producer *runRow) (*runRow, *revision, err
 		return nil, nil, err
 	}
 	producer.consumers++
-	v, err := pipeline.DecodeValue(vars)
+	v, err := expr.DecodeValue(vars)
 	if err != nil {
 		return nil, nil, fmt.Errorf("pipeline %s import vars: %w", imp.consumer, err)
 	}

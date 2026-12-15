@@ -50,7 +50,7 @@ func (s *hookServer) received() []hook {
 // runWebhook drives sink-webhook through runGolden and returns the transcript.
 func runWebhook(t *testing.T, base, config string, payloads ...string) string {
 	t.Helper()
-	return runGolden(t, "sink-webhook", "Test_sinkWebhook", newSinkWebhook("1.2.3"), base, config, payloads...)
+	return runGolden(t, "sink-webhook", "Test_sinkWebhook", newSinkWebhook(), base, config, payloads...)
 }
 
 // wantHook checks a received request's content type and body.
@@ -185,7 +185,7 @@ func Test_sinkWebhookNoKey(t *testing.T) {
 	lines := `{"type":"hello","protocol":1,"action":"millstream/sink-webhook","config":{"url":"` + srv.URL + `"}}` + "\n" +
 		`{"type":"item","delivery":"dl_1","id":"it_1","key":"k","payload":{},"attempt":1}` + "\n"
 	var out strings.Builder
-	if err := millstream.RunWithIO(strings.NewReader(lines), &out, newSinkWebhook("1.2.3")); err != nil {
+	if err := millstream.RunWithIO(strings.NewReader(lines), &out, newSinkWebhook()); err != nil {
 		t.Fatal(err)
 	}
 	got := srv.received()

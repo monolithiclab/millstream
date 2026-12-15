@@ -60,7 +60,7 @@ func (e *Engine) runBuiltin(ctx context.Context, l store.Lease) bool {
 		e.failDispatch(ctx, l, dispatchErr(ClassEngine, true, "read run %s: %w", l.RunID, err))
 		return true
 	}
-	item, err := pipeline.DecodeValue(string(l.Item.Payload))
+	item, err := expr.DecodeValue(string(l.Item.Payload))
 	if err != nil {
 		e.failDispatch(ctx, l, dispatchErr(ClassExpr, false, "item %s: %w", l.Item.ID, err))
 		return true

@@ -25,8 +25,8 @@ var ErrUnknown = errors.New("no stock action")
 //go:embed */action.yaml
 var manifests embed.FS
 
-// handlers makes each stock action's handler for the binary's version.
-var handlers = map[string]func(version string) millstream.Handler{
+// handlers makes each stock action's handler.
+var handlers = map[string]func() millstream.Handler{
 	"http-fetch":   newHTTPFetch,
 	"sink-file":    newSinkFile,
 	"sink-webhook": newSinkWebhook,
@@ -59,7 +59,7 @@ func Run(name string, stdin io.Reader, stdout io.Writer) error {
 	if !ok {
 		return fmt.Errorf("%w %q: want one of %s", ErrUnknown, name, strings.Join(Names(), ", "))
 	}
-	if err := millstream.RunWithIO(stdin, stdout, newHandler(Version)); err != nil {
+	if err := millstream.RunWithIO(stdin, stdout, newHandler()); err != nil {
 		return fmt.Errorf("stock action %s: %w", name, err)
 	}
 	return nil

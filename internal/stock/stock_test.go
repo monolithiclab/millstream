@@ -4,11 +4,18 @@ import (
 	"bytes"
 	"errors"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+// TestMain fixes the binary's version, which the handlers put in the User-Agent, before any (parallel) test reads it.
+func TestMain(m *testing.M) {
+	Version = "1.2.3"
+	os.Exit(m.Run())
+}
 
 // TestManifests: every stock action has a manifest named millstream/<name> and a handler; Names lists them sorted.
 // TestResolveStock (internal/pipeline) parses each manifest through the local actions' parser.

@@ -30,14 +30,14 @@ type webhook struct {
 
 // newSinkWebhook is sink-webhook's handler. The config comes with the first delivery, so the webhook is set up then;
 // a config error fails every delivery, not retryably. It emits no outputs.
-func newSinkWebhook(version string) millstream.Handler {
+func newSinkWebhook() millstream.Handler {
 	var (
 		w      *webhook
 		cfgErr error
 	)
 	return millstream.MapHandler(func(c millstream.Context, payload json.RawMessage) ([]struct{}, error) {
 		if w == nil && cfgErr == nil {
-			w, cfgErr = newWebhook(c, version)
+			w, cfgErr = newWebhook(c, Version)
 		}
 		if cfgErr != nil {
 			return nil, cfgErr

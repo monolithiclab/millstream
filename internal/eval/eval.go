@@ -250,7 +250,7 @@ func jsonValue(v any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pipeline.DecodeValue(string(raw))
+	return expr.DecodeValue(string(raw))
 }
 
 // runAction runs the case's input through the action and returns its output as CEL sees it: the payload of its one
@@ -267,7 +267,7 @@ func runAction(ctx context.Context, opts Options, c *Case, res *Result) (any, er
 	}
 	outs := make([]any, len(r.Outputs))
 	for i, o := range r.Outputs {
-		if outs[i], err = pipeline.DecodeValue(string(o.Payload)); err != nil {
+		if outs[i], err = expr.DecodeValue(string(o.Payload)); err != nil {
 			return nil, fmt.Errorf("output %d: %w", i, err)
 		}
 	}

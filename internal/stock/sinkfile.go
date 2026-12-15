@@ -27,7 +27,7 @@ type sinkFile struct {
 
 // newSinkFile is sink-file's handler. The config comes with the first delivery, so it is checked then; a config
 // error fails every delivery, not retryably. It emits no outputs.
-func newSinkFile(string) millstream.Handler {
+func newSinkFile() millstream.Handler {
 	return (&sinkFile{sync: (*os.File).Sync}).handler()
 }
 

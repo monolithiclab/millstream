@@ -457,7 +457,7 @@ func (f *itemFilter) keep(ctx context.Context, it store.Item) (bool, error) {
 			Revision: rev.PackageHash}}
 		f.runs[it.RunID] = ir
 	}
-	v, err := pipeline.DecodeValue(string(it.Payload))
+	v, err := expr.DecodeValue(string(it.Payload))
 	if err != nil {
 		return false, fmt.Errorf("item %s: %w", it.ID, err)
 	}

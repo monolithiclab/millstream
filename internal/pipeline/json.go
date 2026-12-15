@@ -8,9 +8,6 @@ import (
 	"github.com/monolithiclab/millstream/internal/expr"
 )
 
-// DecodeValue decodes exactly one JSON value as expressions see it: expr.DecodeValue.
-func DecodeValue(raw string) (any, error) { return expr.DecodeValue(raw) }
-
 // UnmarshalPipeline decodes a pipeline encoded with encoding/json, as the store keeps each revision's pipeline. The
 // free-form values (variable defaults, config, schemas, insights, improve) get the same number types as when parsed
 // from YAML, so a pipeline read back from the store resolves and interpolates exactly like the original.

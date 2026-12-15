@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/monolithiclab/millstream/internal/expr"
 	"github.com/monolithiclab/millstream/internal/ids"
 )
 
@@ -113,7 +114,7 @@ func convertVar(raw string, def any) (any, error) {
 	if _, ok := def.(string); ok {
 		return raw, nil
 	}
-	v, err := DecodeValue(raw)
+	v, err := expr.DecodeValue(raw)
 	if err != nil {
 		if def == nil {
 			return raw, nil
