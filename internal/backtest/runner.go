@@ -56,10 +56,6 @@ type Options struct {
 	// WorkDir is where the scratch packages and artifacts go, removed after each backtest; empty means the system's
 	// temporary directory.
 	WorkDir string
-	// PackageDir is where the base and patched packages are written, one read-only directory per content hash, kept
-	// between backtests: one of a revision already there writes nothing. Empty means under the backtest's own
-	// work directory, removed with it.
-	PackageDir string
 	// Now is the clock of evidence expiry and of the budget's day; nil means time.Now.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -227,11 +223,10 @@ func (b *Backtester) Run(ctx context.Context, req Request) (*Report, error) {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	packages := cmp.Or(b.opts.PackageDir, work)
-	if base, err = pipeline.Materialize(packages, base.Files); err != nil {
+	if base, err = pipeline.Materialize(work, base.Files); err != nil {
 		return nil, err
 	}
-	if patched, err = pipeline.Materialize(packages, patched.Files); err != nil {
+	if patched, err = pipeline.Materialize(work, patched.Files); err != nil {
 		return nil, err
 	}
 	patchedLaunchers := b.opts.Launchers

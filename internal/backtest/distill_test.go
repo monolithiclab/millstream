@@ -12,7 +12,6 @@ import (
 	"github.com/monolithiclab/millstream/internal/pipeline"
 	"github.com/monolithiclab/millstream/internal/review"
 	"github.com/monolithiclab/millstream/internal/store"
-	"github.com/monolithiclab/millstream/internal/testdir"
 )
 
 // TestPairsOf: an agent step's pairs from history: the truth is its output, corrected by a person's edit at a review
@@ -86,15 +85,15 @@ func (agentScore) Resolve(pkg *pipeline.Package, ref string) (*pipeline.Action, 
 // keys); the holdout reads the pairs of the entities first seen since a boundary.
 func TestTraining(t *testing.T) {
 	ctx := context.Background()
-	b := New(Options{PackageDir: testdir.Shared(t, "packages"), Store: seeded, Launchers: launchers(), Resolver: agentScore{}})
+	b := New(Options{Store: seeded, Launchers: launchers(), Resolver: agentScore{}})
 	for name, c := range map[string]struct {
 		b    *Backtester
 		step string
 		want error
 	}{
-		"not an agent": {New(Options{PackageDir: testdir.Shared(t, "packages"), Store: seeded}), "score", store.ErrInvalid},
+		"not an agent": {New(Options{Store: seeded}), "score", store.ErrInvalid},
 		"unknown step": {b, "nope", store.ErrNotFound},
-		"production":   {New(Options{PackageDir: testdir.Shared(t, "packages"), Store: seeded, Mode: pipeline.ModeProduction}), "score", ErrProduction},
+		"production":   {New(Options{Store: seeded, Mode: pipeline.ModeProduction}), "score", ErrProduction},
 		"no split":     {b, "score", distill.ErrNoSplit},
 	} {
 		if _, err := c.b.Training(ctx, "bt", c.step); !errors.Is(err, c.want) {
