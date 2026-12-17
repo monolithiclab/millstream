@@ -20,6 +20,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,24 @@ const (
 	CheckMalformedConfig = "malformed-config"
 	CheckShutdown        = "shutdown"
 )
+
+// checks are the check names in report order.
+var checks = []string{CheckReady, CheckUnknownKeys, CheckAuditItem, CheckFraming, CheckItemAnswer, CheckKeyedOutputs,
+	CheckIdleSilence, CheckMalformedConfig, CheckShutdown}
+
+// Rules are the numbers of the protocol's rules each check tests. docs/reference/action-protocol.md states the rules
+// and names their checks; a test keeps the two the same.
+var Rules = map[string][]int{
+	CheckReady:           {19},
+	CheckUnknownKeys:     {9},
+	CheckAuditItem:       {30, 42},
+	CheckFraming:         {2, 6, 8},
+	CheckItemAnswer:      {27, 28},
+	CheckKeyedOutputs:    {21},
+	CheckIdleSilence:     {29, 30},
+	CheckMalformedConfig: {35},
+	CheckShutdown:        {17},
+}
 
 // Statuses of a check.
 const (
@@ -71,9 +90,19 @@ type Target struct {
 	IdleWindow time.Duration
 }
 
-// Result is one check's outcome.
+// Result is one check's outcome, with the protocol rules it tests.
 type Result struct {
 	Name, Status, Reason string
+	Rules                []int
+}
+
+// RuleList is the rules as the protocol page numbers them: "R3, R7".
+func (r Result) RuleList() string {
+	names := make([]string, len(r.Rules))
+	for i, n := range r.Rules {
+		names[i] = "R" + strconv.Itoa(n)
+	}
+	return strings.Join(names, ", ")
 }
 
 // Run runs the suite against t and returns every check's result, in a fixed order.
@@ -95,10 +124,8 @@ func Run(ctx context.Context, t Target) []Result {
 	} else {
 		s.set(CheckFraming, Fail, "%s", strings.Join(s.violations, "; "))
 	}
-	out := make([]Result, 0, len(s.results))
-	for _, name := range []string{CheckReady, CheckUnknownKeys, CheckAuditItem, CheckFraming, CheckItemAnswer,
-		CheckKeyedOutputs,
-		CheckIdleSilence, CheckMalformedConfig, CheckShutdown} {
+	out := make([]Result, 0, len(checks))
+	for _, name := range checks {
 		out = append(out, s.results[name])
 	}
 	return out
@@ -118,7 +145,7 @@ type suite struct {
 }
 
 func (s *suite) set(name, status, format string, args ...any) {
-	s.results[name] = Result{Name: name, Status: status, Reason: fmt.Sprintf(format, args...)}
+	s.results[name] = Result{Name: name, Status: status, Reason: fmt.Sprintf(format, args...), Rules: Rules[name]}
 }
 
 func (s *suite) hello(config map[string]any) protocol.Hello {
@@ -164,7 +191,7 @@ func (s *suite) main(ctx context.Context) {
 	} else {
 		s.set(CheckItemAnswer, Pass, "%s", ans)
 		s.keyed(ans.emits)
-		s.idle(p, "dl_conformance_1")
+		s.idle(p)
 	}
 
 	if err := p.send(protocol.Shutdown{}); err != nil {
@@ -200,7 +227,7 @@ func (s *suite) keyed(emits []protocol.Emit) {
 }
 
 // idle watches the process between deliveries: nothing but a late metric of the delivery just answered.
-func (s *suite) idle(p *process, answered string) {
+func (s *suite) idle(p *process) {
 	window := s.t.IdleWindow
 	deadline := time.After(window)
 	for {
@@ -218,8 +245,8 @@ func (s *suite) idle(p *process, answered string) {
 				s.set(CheckIdleSilence, Fail, "wrote between deliveries: %v", err)
 				return
 			}
-			if metric, ok := m.(protocol.Metric); ok && metric.Delivery == answered {
-				continue // a late metric is ignored by the engine, not a violation
+			if p.late(m) {
+				continue
 			}
 			s.set(CheckIdleSilence, Fail, "wrote %s between deliveries", m.Type())
 			return
@@ -229,6 +256,7 @@ func (s *suite) idle(p *process, answered string) {
 
 // unknownKeys sends a hello and an item carrying keys the action cannot know: it must answer both.
 func (s *suite) unknownKeys(ctx context.Context) {
+	s.set(CheckAuditItem, Skip, "needs %s to pass", CheckUnknownKeys) // until it runs
 	p, err := s.start(ctx, "unknown-keys")
 	if err != nil {
 		s.set(CheckUnknownKeys, Fail, "%v", err)
@@ -242,7 +270,6 @@ func (s *suite) unknownKeys(ctx context.Context) {
 	}
 	if _, err := p.deliver(withKeys(s.item("dl_conformance_2"), extra)); err != nil {
 		s.set(CheckUnknownKeys, Fail, "item with an unknown key: %v", err)
-		s.set(CheckAuditItem, Skip, "needs %s to pass", CheckUnknownKeys)
 		return
 	}
 	s.set(CheckUnknownKeys, Pass, "hello and item with an unknown key answered")
@@ -328,6 +355,7 @@ type process struct {
 	waitErr   error
 	stderr    tailBuffer
 	killOnce  sync.Once
+	answered  string // the delivery answered last, whose late metrics are ignored
 }
 
 // start spawns the action with exec.Launch (in a process group of its own, or in-process for a Starter), with a
@@ -453,6 +481,13 @@ func (p *process) send(m protocol.Message) error {
 	}
 }
 
+// late reports whether m is a metric of the delivery answered last, which the engine ignores until the next one is
+// answered.
+func (p *process) late(m protocol.Message) bool {
+	metric, ok := m.(protocol.Metric)
+	return ok && p.answered != "" && metric.Delivery == p.answered
+}
+
 // handshake sends hello and waits for ready, which must be the first message.
 func (p *process) handshake(hello protocol.Message) (time.Duration, error) {
 	start := time.Now()
@@ -506,6 +541,9 @@ func (p *process) deliver(item protocol.Message) (answer, error) {
 		if err != nil {
 			return ans, err
 		}
+		if p.late(m) {
+			continue
+		}
 		var about string
 		switch m := m.(type) {
 		case protocol.Emit:
@@ -530,6 +568,7 @@ func (p *process) deliver(item protocol.Message) (answer, error) {
 		}
 		switch m.Type() {
 		case protocol.TypeDone, protocol.TypeError, protocol.TypeAbstain:
+			p.answered = delivery
 			return ans, nil
 		}
 	}

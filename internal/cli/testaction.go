@@ -296,7 +296,7 @@ func (c TestActionCmd) conformance(rt *Runtime, opts eval.Options, tests []actio
 		Timeout: c.Timeout,
 	})
 	for _, r := range results {
-		fmt.Fprintf(rt.IO.Out, "%s %s: %s\n", r.Status, r.Name, oneLine(r.Reason, 1000))
+		fmt.Fprintf(rt.IO.Out, "%s %s (%s): %s\n", r.Status, r.Name, r.RuleList(), oneLine(r.Reason, 1000))
 	}
 	if conformance.Failed(results) {
 		fmt.Fprintf(rt.IO.Err, "%s: not conformant\n", a.Name)

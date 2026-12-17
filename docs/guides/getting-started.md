@@ -153,9 +153,9 @@ cd ../..
 ```text
 PASS greets by name
 listings/greet: 1 passed, 0 failed
-PASS ready: ready in 4ms
+PASS ready (R19): ready in 4ms
 ...
-PASS shutdown: exited with status 0
+PASS shutdown (R17): exited with status 0
 listings/greet: conformant
 CASE     ASSERTIONS  JUDGE  COST     SCORE
 example  1/1         -      $0.0000  1.00

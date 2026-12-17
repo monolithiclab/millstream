@@ -123,13 +123,13 @@ func Test_testActionConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conformant := "PASS ready: ready in"
+	conformant := "PASS ready (R19): ready in"
 	t.Run("sdk", func(t *testing.T) {
 		t.Parallel()
 		out, errOut := mustRun(t, 0, "test", "action", sdkAction(t), "--conformance")
-		for _, want := range []string{conformant, "PASS unknown-keys:", "PASS framing:", "PASS item-answer: done with 1",
-			"SKIP keyed-outputs:", "PASS idle-silence:", "PASS malformed-config: null config: done",
-			"config of unexpected types: error (retryable false): decode config", "PASS shutdown: exited with status 0"} {
+		for _, want := range []string{conformant, "PASS unknown-keys (R9):", "PASS framing (R2, R6, R8):", "PASS item-answer (R27, R28): done with 1",
+			"SKIP keyed-outputs (R21):", "PASS idle-silence (R29, R30):", "PASS malformed-config (R35): null config: done",
+			"config of unexpected types: error (retryable false): decode config", "PASS shutdown (R17): exited with status 0"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("stdout lacks %q:\n%s", want, out)
 			}
@@ -141,7 +141,7 @@ func Test_testActionConformance(t *testing.T) {
 	t.Run("m1 score", func(t *testing.T) {
 		t.Parallel()
 		out, _ := mustRun(t, 0, "test", "action", built["score"], "--conformance")
-		if !strings.Contains(out, "PASS item-answer: done with 1 output(s)") {
+		if !strings.Contains(out, "PASS item-answer (R27, R28): done with 1 output(s)") {
 			t.Errorf("stdout:\n%s", out)
 		}
 	})
@@ -160,7 +160,7 @@ func Test_testActionConformance(t *testing.T) {
 		}
 		mustRun(t, 0, "eval", dir)
 		out, _ := mustRun(t, 0, "test", "action", dir, "--conformance")
-		if !strings.Contains(out, "PASS malformed-config: null config: done with 1 output(s) and 0 metric(s); "+
+		if !strings.Contains(out, "PASS malformed-config (R35): null config: done with 1 output(s) and 0 metric(s); "+
 			"config of unexpected types: error (retryable false): TypeError: config.greeting must be a string") {
 			t.Errorf("stdout:\n%s", out)
 		}
@@ -170,17 +170,17 @@ func Test_testActionConformance(t *testing.T) {
 		mode string
 		want []string
 	}{
-		{"keyed", []string{conformant, "PASS keyed-outputs: 3 outputs with distinct keys", "PASS idle-silence:"}},
-		{"garbage", []string{conformant, "FAIL framing: main: protocol violation: malformed line",
-			`(line "this is not json")`, "FAIL item-answer: protocol violation", "SKIP idle-silence: needs item-answer",
-			"PASS shutdown:"}},
-		{"noReady", []string{"FAIL ready: no ready within 300ms", "SKIP item-answer: needs ready",
-			"FAIL unknown-keys: hello with an unknown key: no ready"}},
-		{"hang", []string{conformant, "FAIL item-answer: no done, error or abstain for the item within 300ms",
-			"FAIL shutdown: did not exit within 300ms of shutdown"}},
-		{"emitAfterDone", []string{"FAIL idle-silence: wrote emit between deliveries"}},
-		{"wrongId", []string{`FAIL item-answer: wrote emit for delivery "dl_other", want "dl_conformance_1"`}},
-		{"crash", []string{"FAIL item-answer: exited (exit status 3) before done, error or abstain for the item"}},
+		{"keyed", []string{conformant, "PASS keyed-outputs (R21): 3 outputs with distinct keys", "PASS idle-silence (R29, R30):"}},
+		{"garbage", []string{conformant, "FAIL framing (R2, R6, R8): main: protocol violation: malformed line",
+			`(line "this is not json")`, "FAIL item-answer (R27, R28): protocol violation", "SKIP idle-silence (R29, R30): needs item-answer",
+			"PASS shutdown (R17):"}},
+		{"noReady", []string{"FAIL ready (R19): no ready within 300ms", "SKIP item-answer (R27, R28): needs ready",
+			"FAIL unknown-keys (R9): hello with an unknown key: no ready"}},
+		{"hang", []string{conformant, "FAIL item-answer (R27, R28): no done, error or abstain for the item within 300ms",
+			"FAIL shutdown (R17): did not exit within 300ms of shutdown"}},
+		{"emitAfterDone", []string{"FAIL idle-silence (R29, R30): wrote emit between deliveries"}},
+		{"wrongId", []string{`FAIL item-answer (R27, R28): wrote emit for delivery "dl_other", want "dl_conformance_1"`}},
+		{"crash", []string{"FAIL item-answer (R27, R28): exited (exit status 3) before done, error or abstain for the item"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.mode, func(t *testing.T) {

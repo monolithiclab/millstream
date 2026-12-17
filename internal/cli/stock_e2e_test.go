@@ -17,7 +17,7 @@ func Test_stockConformance(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			out, errOut := mustRun(t, 0, "test", "action", "millstream/"+name, "--conformance")
-			if !strings.Contains(out, "PASS ready:") || !strings.Contains(errOut, "millstream/"+name+": conformant") {
+			if !strings.Contains(out, "PASS ready (R19):") || !strings.Contains(errOut, "millstream/"+name+": conformant") {
 				t.Errorf("stdout:\n%s\nstderr: %s", out, errOut)
 			}
 		})
