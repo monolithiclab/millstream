@@ -341,8 +341,8 @@ insights: { every: 1h, disable: [slowStep] }
 | `every` | duration | `15m` | How often, besides the end of each run |
 | `disable` | list | none | Kinds to leave out |
 
-The kinds are `slowStep`, `failureCluster`, `cost`, `reviewPattern`, `waste`, `drift`, `distillable` and `unschedulable`
-(platform design, [section 11.1](../specs/20261014.platform-design.md#111-insights)).
+The kinds are `slowStep`, `failureCluster`, `cost`, `reviewPattern`, `waste`, `drift`, `distillable`, `unschedulable`
+and `missedEffect` (platform design, [section 11.1](../specs/20261014.platform-design.md#111-insights)).
 
 ## What check reports
 
@@ -368,6 +368,7 @@ Warnings, which stop nothing:
 - a part of a schema that cannot be checked before a run;
 - an action this machine cannot resolve, such as a container action without Docker; an image `millstream.lock` does not
   pin;
+- an action whose image must be signed (the environment file's `registries`), without cosign on this machine;
 - an action without a config schema that is given a config; lessons on a step that is not an agent's;
 - an agent that can reach an action with `effects: external` without a `review` step, one without `autoApprove`, in
   between; an agent without `network`.

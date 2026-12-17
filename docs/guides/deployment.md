@@ -465,20 +465,18 @@ versioning or replication; a local artifact directory is the engines' volume (Co
 An engine migrates the store's schema when it opens it, from any version since v0.1.0. An engine of an older version
 refuses a migrated database, so keep the dump until you are sure of the upgrade:
 
-1. Dump the database.
-2. Upgrade the standby first (`MILLSTREAM_IMAGE` in `.env` and `docker compose up -d engine-standby`, or the binary
+1. From v0.1.1 or older, correct every trigger whose `cron` or `tz` does not parse, and apply its package. Such a
+   trigger never fired on schedule: the engine's log names it in a `scheduler: cron trigger` error. Newer versions
+   refuse it, in every apply, as an apply also checks the pipelines already active.
+2. Dump the database.
+3. Upgrade the standby first (`MILLSTREAM_IMAGE` in `.env` and `docker compose up -d engine-standby`, or the binary
    and `systemctl restart millstream` on its host), then the active engine: the standby takes over while it
    restarts.
-3. Upgrade the nodes; each drains on SIGTERM and rejoins. Until a node is upgraded, the stock actions
+4. Upgrade the nodes; each drains on SIGTERM and rejoins. Until a node is upgraded, the stock actions
    (`millstream/...`) it runs are its own binary's version, though deliveries record the engine's, and it takes no
-   step whose action or fallback must be signed: with no upgraded node, those steps are listed as unschedulable. Upgrade
-   every node before naming a signer (`registries.<name>.identity`): deliveries of runs opened on an older revision are
-   placed by the active one, so an older node may lease one that must be signed. It never runs it, but each time costs
-   the delivery an attempt.
-
-**After v0.1.1**, `check` and `apply` refuse a trigger whose `cron` or `tz` does not parse. An apply checks the other
-active pipelines too, so one already stored with such a trigger makes every apply fail until it is fixed. It never fired
-on schedule before either: before the upgrade, look for `scheduler: cron trigger` errors in the engine's log, and apply
-the corrected package of that pipeline first after it.
+   step whose action or fallback must be signed: with no upgraded node, those steps are listed as unschedulable.
+5. Name signers (`registries.<name>.identity`) only once every node is upgraded: deliveries of runs opened on an older
+   revision are placed by the active one, so an older node may lease one that must be signed. It never runs it, but each
+   time costs the delivery an attempt.
 
 Pin images by digest in `.env` (`ghcr.io/monolithiclab/millstream@sha256:…`), so an upgrade is a reviewed change.

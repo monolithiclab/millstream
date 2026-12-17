@@ -35,7 +35,7 @@ Other variables are not keys of the file: the [CLI reference](cli.md) names thos
 | --- | --- | --- | --- | --- |
 | `environment` | string | none; example `production` | `MILLSTREAM_ENVIRONMENT` | production or development (spec section 11.2); empty: serve defaults to production, run to development |
 | `listen` | string | none; example `127.0.0.1:7070` | `MILLSTREAM_LISTEN` | host:port serve serves the API and the UI on (run: after ui.listen); empty: 127.0.0.1:7070 |
-| `registries` | mapping | none; example `{ lab: ghcr.io/monolithiclab/millstream-actions }` | `MILLSTREAM_REGISTRIES` | registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions } |
+| `registries` | mapping | none; example `{ lab: ghcr.io/monolithiclab/millstream-actions }` | `MILLSTREAM_REGISTRIES` | registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions }, or to { repository: \<prefix>, identity: \<regexp>, issuer: \<url> } to run only images under that prefix cosign verifies were signed by that identity (spec section 15.5) |
 | `secrets` | mapping | none; example `{ my-pipeline: { apiKey: { env: MY_API_KEY } } }` | `MILLSTREAM_SECRETS` | per pipeline, each secret's source ({ env } or { file }); unset: secrets read MILLSTREAM_SECRET_\<NAME> |
 | `prices` | mapping | none; example `{ claude-sonnet-5: { inPerMtok: 3, outPerMtok: 15 } }` | `MILLSTREAM_PRICES` | token prices of agent models, by model: { \<model>: { inPerMtok, outPerMtok } } in USD per million tokens |
 
@@ -120,6 +120,8 @@ Other variables are not keys of the file: the [CLI reference](cli.md) names thos
 | `improve.distill.minCoverage` | number | `0.6` | `MILLSTREAM_IMPROVE_DISTILL_MIN_COVERAGE` | share of the holdout a distilled action must answer, from 0 to 1 |
 | `improve.distill.auditRate` | number | `0.02` | `MILLSTREAM_IMPROVE_DISTILL_AUDIT_RATE` | share of a distilled step's items also checked by the agent, from 0 (none) to 1; needs the agent's effects to be none |
 | `improve.filter.maxFalseDrop` | number | `0.01` | `MILLSTREAM_IMPROVE_FILTER_MAX_FALSE_DROP` | share of past approvals a proposed filter may drop, from 0 to 1 |
+| `improve.measure.runs` | integer | `5` | `MILLSTREAM_IMPROVE_MEASURE_RUNS` | fewest settled runs, reaching the judged step, that an applied proposal is measured over before its seven days end |
+| `improve.measure.minItems` | integer | `20` | `MILLSTREAM_IMPROVE_MEASURE_MIN_ITEMS` | items to measure after an applied proposal before its seven days end, and on each side for a verdict |
 
 ## `runtime`
 
