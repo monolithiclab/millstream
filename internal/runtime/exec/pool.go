@@ -7,19 +7,27 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
+	"time"
 
 	"github.com/monolithiclab/millstream/internal/pipeline"
 )
 
-// DefaultMaxIdle is how many idle processes a Pool keeps by default.
-const DefaultMaxIdle = 8
+const (
+	// DefaultMaxIdle is how many idle processes a Pool keeps by default. Each step of each pipeline has processes of
+	// its own, so a cap under the number of steps at work starts a process for nearly every delivery.
+	DefaultMaxIdle = 32
+	// idleTimeout is how long an idle process is kept: what the steps at work reuse stays, the rest frees its memory.
+	idleTimeout = time.Minute
+)
 
 // PoolOptions configure a Pool.
 type PoolOptions struct {
 	Options
 	// MaxIdle caps the idle processes kept for reuse; the least recently used is closed first. Runs with other
-	// vars or revisions key other processes, so without a cap a long-running node would accumulate them.
+	// vars or revisions key other processes, so without a cap a burst of them would hold that many processes. A node
+	// passes its slots when they are more than the default.
 	MaxIdle int
 }
 
@@ -33,12 +41,14 @@ type Pool struct {
 
 	mu     sync.Mutex
 	idle   []idleProcess // least recently used first
+	reaper *time.Timer   // closes the processes idle for idleTimeout; nil while none is idle
 	closed bool
 }
 
 type idleProcess struct {
-	key string
-	p   *Process
+	key   string
+	p     *Process
+	since time.Time
 }
 
 // ErrPoolClosed is returned by Deliver after Close.
@@ -116,10 +126,13 @@ func (pl *Pool) release(key string, p *Process) {
 	if pl.closed {
 		evicted = append(evicted, p)
 	} else {
-		pl.idle = append(pl.idle, idleProcess{key: key, p: p})
+		pl.idle = append(pl.idle, idleProcess{key: key, p: p, since: time.Now()})
 		for len(pl.idle) > pl.opts.MaxIdle {
 			evicted = append(evicted, pl.idle[0].p)
 			pl.idle = pl.idle[1:]
+		}
+		if pl.reaper == nil {
+			pl.reaper = time.AfterFunc(idleTimeout, pl.reap)
 		}
 	}
 	pl.mu.Unlock()
@@ -128,11 +141,33 @@ func (pl *Pool) release(key string, p *Process) {
 	}
 }
 
+// reap closes the processes idle for idleTimeout, and comes back when the next one will be.
+func (pl *Pool) reap() {
+	pl.mu.Lock()
+	n := 0
+	for n < len(pl.idle) && time.Since(pl.idle[n].since) >= idleTimeout {
+		n++
+	}
+	expired := slices.Clone(pl.idle[:n])
+	pl.idle = slices.Delete(pl.idle, 0, n)
+	pl.reaper = nil
+	if len(pl.idle) > 0 {
+		pl.reaper = time.AfterFunc(time.Until(pl.idle[0].since.Add(idleTimeout)), pl.reap)
+	}
+	pl.mu.Unlock()
+	for _, ip := range expired {
+		pl.closeLogged(ip.p)
+	}
+}
+
 // Close closes the idle processes; processes serving a delivery are closed when it ends.
 func (pl *Pool) Close() error {
 	pl.mu.Lock()
 	idle := pl.idle
 	pl.idle, pl.closed = nil, true
+	if pl.reaper != nil {
+		pl.reaper.Stop()
+	}
 	pl.mu.Unlock()
 	var errs []error
 	for _, ip := range idle {

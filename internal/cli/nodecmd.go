@@ -137,7 +137,8 @@ func (c NodeCmd) Run(rt *Runtime) error {
 		return err
 	}
 	ttl := time.Duration(reg.LeaseTTLMs) * time.Millisecond
-	pool := exec.NewPool(exec.PoolOptions{Options: exec.Options{Logger: log, Launchers: launch, WorkRoot: workRoot}})
+	pool := exec.NewPool(exec.PoolOptions{MaxIdle: max(exec.DefaultMaxIdle, c.Slots),
+		Options: exec.Options{Logger: log, Launchers: launch, WorkRoot: workRoot}})
 	defer func() { _ = pool.Close() }()
 	n, err := node.New(t, node.Options{
 		Owner: id, Slots: c.Slots, Pool: pool, Logger: log, DrainTimeout: c.DrainTimeout, IdleHeartbeat: true,

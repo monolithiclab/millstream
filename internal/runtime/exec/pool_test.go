@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/monolithiclab/millstream/internal/pipeline"
 	"github.com/monolithiclab/millstream/internal/protocol"
@@ -154,6 +156,37 @@ func TestPoolMaxIdleEvictsOldest(t *testing.T) {
 	if got := poolPID(t, pl, a, "dl_a2"); got == pidA {
 		t.Error("evicted process reused")
 	}
+}
+
+// TestPoolClosesIdleProcesses: a process idle for idleTimeout is closed, one released since is kept until its own
+// turn.
+func TestPoolClosesIdleProcesses(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		pl := newTestPool(t, 0)
+		a, b := fakeSpec("echo", nil), fakeSpec("echo", nil)
+		b.Digest = "sha256:b"
+		idle := func() int {
+			synctest.Wait()
+			pl.mu.Lock()
+			defer pl.mu.Unlock()
+			return len(pl.idle)
+		}
+		poolPID(t, pl, a, "dl_a")
+		time.Sleep(idleTimeout / 2)
+		poolPID(t, pl, b, "dl_b")
+		for _, want := range []int{2, 1, 0} {
+			if got := idle(); got != want {
+				t.Fatalf("idle = %d, want %d", got, want)
+			}
+			time.Sleep(idleTimeout / 2)
+		}
+		poolPID(t, pl, a, "dl_a2") // the reaper starts again
+		time.Sleep(idleTimeout)
+		if got := idle(); got != 0 {
+			t.Errorf("idle = %d a minute after the last delivery", got)
+		}
+	})
 }
 
 func TestPoolClose(t *testing.T) {

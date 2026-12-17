@@ -197,7 +197,8 @@ func (h engineHost) run(ctx context.Context, rt *Runtime, env *pipeline.Environm
 	notes *review.Notifier, log *slog.Logger, wait func(context.Context) error,
 ) error {
 	run := launchers(rt, env)
-	pool := exec.NewPool(exec.PoolOptions{Options: exec.Options{Logger: log, Launchers: run}})
+	pool := exec.NewPool(exec.PoolOptions{MaxIdle: max(exec.DefaultMaxIdle, h.slots),
+		Options: exec.Options{Logger: log, Launchers: run}})
 	defer func() { _ = pool.Close() }()
 	// The embedded node is named after the engine's id, a host name and a random suffix: a process id would name
 	// the embedded nodes of two engines in containers alike, embedded-1 both.
