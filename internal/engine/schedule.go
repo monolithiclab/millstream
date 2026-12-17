@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -140,13 +139,9 @@ func (e *Engine) newCronState(ctx context.Context, rev *revision, name string, s
 	error,
 ) {
 	st := &cronState{spec: spec}
-	src := spec.Expr
-	if spec.TZ != "" {
-		src = "CRON_TZ=" + spec.TZ + " " + src
-	}
-	sched, err := e.parser.Parse(src)
+	sched, err := spec.Schedule()
 	if err != nil {
-		return st, fmt.Errorf("parse %q: %w", src, err) // kept without a schedule: the error is logged once
+		return st, err // kept without a schedule: the error is logged once
 	}
 	st.sched = sched
 	last, err := e.st.LastFiring(ctx, rev.p.Name, name)

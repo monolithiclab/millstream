@@ -89,7 +89,7 @@ budget: { runUsd: 25 }
 | `limits` | mapping | no limit | `concurrency`: the most deliveries of this pipeline in flight, across all nodes |
 | `placement` | mapping | any node | `labels`: labels a node must have to run its steps; a step's own `placement` replaces it |
 | `insights` | mapping | on | Which problems the engine looks for ([Insights](#insights)) |
-| `improve` | mapping | none | Accepted and ignored: the improve loop is set in the environment file's `improve` |
+| `improve` | mapping | none | Accepted, and read by nothing yet: the improve loop is set in the environment file's `improve` |
 
 ```yaml
 limits: { concurrency: 20 }          # a positive integer
@@ -168,8 +168,8 @@ What the trigger's item holds:
 | `webhook` | The request's body: JSON, at most 1 MiB |
 | `insight` | `{pipeline, insightId, kind, scope, severity, evidence}` |
 
-`check` does not read the schedule or the zone: the engine does when it starts, and logs an error for one it cannot
-read. Any trigger can also be fired by hand. The
+`check`, and so `apply`, refuses a schedule or a zone that does not parse. In a revision applied before that rule, the
+engine logs an error for it and the trigger never fires on schedule. Any trigger can also be fired by hand. The
 [deployment guide](../guides/deployment.md#webhook-triggers) covers calling a webhook trigger, its token and its
 answers.
 
@@ -188,7 +188,7 @@ streams:
 | --- | --- | --- | --- |
 | `retention` | duration | for ever | How long its items keep their payloads and artifacts. An expired item keeps its row, marked as expired |
 | `redact` | list of JSON pointers | none | Values hashed in exported evidence bundles |
-| `schema` | schema | none | Accepted and ignored for now: the schemas checked are those of the actions and triggers writing the stream |
+| `schema` | schema | none | Accepted, and read by nothing yet: the schemas checked are those of the actions and triggers writing the stream |
 | `pipeline` | string | — | Imports: the pipeline to read from |
 | `stream` | string | — | Imports: its stream, trigger and dead-letter streams included. Required with `pipeline` |
 
@@ -351,6 +351,7 @@ The kinds are `slowStep`, `failureCluster`, `cost`, `reviewPattern`, `waste`, `d
 - an action, trigger or stream that does not exist; a stream read that no step writes; a declared stream no step uses;
 - a step writing to a trigger's stream or an imported one; a `trigger.…` entry of `streams` without that trigger;
 - a cycle between steps;
+- a trigger whose `cron` or `tz` does not parse;
 - an expression that does not compile, or reads a variable or secret the file does not declare;
 - `config` that does not match the action's config schema, with the variables at their defaults;
 - a secret the environment file does not map for the pipeline;

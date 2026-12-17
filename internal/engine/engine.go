@@ -26,8 +26,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/robfig/cron/v3"
-
 	"github.com/monolithiclab/millstream/internal/artifacts"
 	"github.com/monolithiclab/millstream/internal/node"
 	"github.com/monolithiclab/millstream/internal/pipeline"
@@ -152,8 +150,6 @@ type Engine struct {
 	opts Options
 	log  *slog.Logger
 
-	parser cron.Parser // standard five fields and descriptors, with a CRON_TZ= prefix for the zone
-
 	mu       sync.Mutex
 	packages map[string]*pipeline.Package   // by package hash
 	revs     map[store.RevisionID]*revision // decoded revisions, immutable once built
@@ -260,7 +256,6 @@ func New(opts Options) (*Engine, error) {
 		nodes: map[string]*nodeEntry{}, builtins: map[builtinKey]*builtin{}, triggerSchemas: map[actionKey]*schema.Schema{},
 		hookBuckets: map[store.StepRef]*Bucket{}, maxDue: maxDue,
 		crons: map[[2]string]*cronState{}, ready: make(chan struct{}), lastInsights: map[string]time.Time{},
-		parser: cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor),
 	}
 	return e, nil
 }

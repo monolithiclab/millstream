@@ -438,3 +438,28 @@ func TestCheckConfigSchemaErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckCron: a schedule or a zone the scheduler cannot parse is an error at the trigger; the file still parses, so
+// a stored revision holding one loads.
+func TestCheckCron(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ trigger, want string }{
+		{`{ cron: "0 6 * * *", tz: Europe/Paris }`, ""},
+		{`{ cron: "@daily" }`, ""},
+		{`{ cron: "61 6 * * *" }`, "above maximum (59)"},
+		{`{ cron: "0 6 * *" }`, "expected exactly 5 fields"},
+		{`{ cron: "0 6 * * *", tz: Europe/Pariss }`, "bad location Europe/Pariss"},
+		{`{ cron: "TZ=Europe/Paris" }`, "a zone without a schedule"},
+	} {
+		pkg := checkPackage(t, "pipeline: p\ntriggers: { go: "+tt.trigger+" }\n"+
+			"steps: { s: { action: filter, in: trigger.go, config: { expr: \"true\" } } }\n")
+		got := Check(pkg, Resolver{}, func(string) (string, bool) { return "", false }, CheckOptions{})
+		switch {
+		case tt.want == "" && len(got) > 0:
+			t.Errorf("%s: %v", tt.trigger, got)
+		case tt.want != "" && (len(got) != 1 || got[0].Severity != SeverityError || got[0].Path != "triggers.go" ||
+			!strings.Contains(got[0].Message, tt.want)):
+			t.Errorf("%s: %v, want an error at triggers.go: %s", tt.trigger, got, tt.want)
+		}
+	}
+}

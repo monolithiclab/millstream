@@ -259,8 +259,9 @@ first is missing: identity, an accountable owner per agent, and records their ow
   [need, behaviour and acceptance criteria](docs/research/20261217.run-aggregation-request.md).
 - Weighted priorities between pipelines, and rate pools shared across pipelines.
 - Keys the pipeline file accepts and nothing reads: a stream's `schema` and the top-level `improve`. Use them, or drop
-  them in the next breaking version of the format. `check` should also parse a trigger's `cron` and `tz`, which fail
-  only in the engine's log today.
+  them in the next breaking version of the format.
+- Conformance checks for the rules of the action protocol that bind actions and that no check tests yet: R7 (UTF-8),
+  R14 (an unsupported `protocol`), R18 (the end of standard input) and R39 (the exit status on malformed input).
 - A variable giving actions the path of the package's `assets/` (the spec once named `MILLSTREAM_ASSETS`).
 - Action process resource limits, memory monitoring and recycling (memory and CPU limits for containers, RSS
   sampling, recycling by memory or item count).

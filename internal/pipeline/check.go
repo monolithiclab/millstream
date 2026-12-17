@@ -131,9 +131,15 @@ func (c *checker) checkInsights() {
 	}
 }
 
-// checkTriggers warns on a trigger whose stream no step reads: its runs would do nothing.
+// checkTriggers fails on a schedule or a zone that does not parse, and warns on a trigger whose stream no step reads:
+// its runs would do nothing.
 func (c *checker) checkTriggers() {
 	for _, name := range slices.Sorted(maps.Keys(c.p.Triggers)) {
+		if spec := c.p.Triggers[name].Cron; spec != nil {
+			if _, err := spec.Schedule(); err != nil {
+				c.errorf(joinPath("triggers", name), "%v", err)
+			}
+		}
 		if _, read := c.consumers[TriggerStreamPrefix+name]; !read {
 			c.warnf(joinPath("triggers", name), "no step reads %s%s", TriggerStreamPrefix, name)
 		}
