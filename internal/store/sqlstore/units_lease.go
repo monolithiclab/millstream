@@ -223,14 +223,16 @@ func leasable(req store.LeaseRequest, ref store.StepRef) bool {
 	return true
 }
 
-// dueDeliveries returns the step's n oldest due deliveries, but those of the runs and revisions given.
+// dueDeliveries returns the step's n oldest due deliveries, but those of the runs and revisions given. COALESCE keeps
+// next_attempt_at out of the choice of an index: read through deliveries_due, every pending delivery of the store is
+// sorted to take n; through deliveries_queue, the step's are read in order up to the n-th.
 func (w *wtx) dueDeliveries(ref store.StepRef, n int, runs []string, revs []store.RevisionID) ([]candidate, error) {
 	rows, err := w.query(`SELECT d.rowid, d.next_attempt_at, d.id, d.run_id, r.revision, d.generation, d.attempt,
 		d.fallback, i.id, i.run_id, i.stream, i.step, i.key, i.parents, i.generation, i.ts, i.payload, i.artifacts
 		FROM deliveries d
 		JOIN runs r ON r.pipeline = d.pipeline AND r.id = d.run_id
 		JOIN items i ON i.pipeline = d.pipeline AND i.id = d.item_id
-		WHERE d.pipeline = ? AND d.step = ? AND d.state = ? AND d.next_attempt_at <= ?
+		WHERE d.pipeline = ? AND d.step = ? AND d.state = ? AND COALESCE(d.next_attempt_at, d.next_attempt_at) <= ?
 			AND d.run_id NOT IN (`+w.s.d.JSONParam(false)+`) AND r.revision NOT IN (`+w.s.d.JSONParam(true)+`)
 		ORDER BY d.rowid`+limitParam, ref.Pipeline, ref.Step, store.DeliveryPending, w.ts(), jsonList(runs),
 		jsonList(revs), n)

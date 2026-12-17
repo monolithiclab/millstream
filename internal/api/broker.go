@@ -33,6 +33,10 @@ const (
 // eventPage is how many events the broker reads at once.
 const eventPage = 1000
 
+// snapshotRest is how many times what its snapshots cost the broker waits before it reads them again: however busy the
+// pipelines watched, and however many, reading their snapshots takes a twentieth of its time.
+const snapshotRest = 20
+
 // BrokerOptions configure a Broker. Store is required.
 type BrokerOptions struct {
 	Store store.Store
@@ -43,7 +47,7 @@ type BrokerOptions struct {
 	// ResumeLimit is the most events behind the last one a resumption replays; zero means DefaultResumeLimit.
 	ResumeLimit int64
 	// SnapshotInterval is the least time between two snapshots of a pipeline; zero means DefaultSnapshotInterval
-	// (at most 4 a second).
+	// (at most 4 a second). A snapshot slow to read, of a busy pipeline, is read less often (snapshotRest).
 	SnapshotInterval time.Duration
 	// PollInterval paces a read of the event log without a notification, for the writes of other processes (CLI
 	// commands on the same SQLite file); zero means DefaultPollInterval.
@@ -126,6 +130,7 @@ func (s *Subscription) Close() {
 type feed struct {
 	subs      map[*PipelineSubscription]struct{}
 	last, due time.Time
+	cost      time.Duration // what reading the last snapshot took
 }
 
 // PipelineSubscription receives a pipeline's step snapshots. Snapshots replace one another: a client that reads
@@ -350,11 +355,16 @@ func (b *Broker) fanoutLocked(ev store.Event) {
 	}
 	if f := b.feeds[ev.Pipeline]; f != nil && len(f.subs) > 0 && f.due.IsZero() {
 		now := b.opts.Clock.Now()
-		f.due = f.last.Add(b.opts.SnapshotInterval)
+		f.due = f.last.Add(b.snapshotInterval(f))
 		if f.due.Before(now) {
 			f.due = now
 		}
 	}
+}
+
+// snapshotInterval is the time to leave between two snapshots of f, with b.mu held.
+func (b *Broker) snapshotInterval(f *feed) time.Duration {
+	return max(b.opts.SnapshotInterval, f.cost*time.Duration(snapshotRest*len(b.feeds)))
 }
 
 func (b *Broker) dropLocked(s *Subscription) {
@@ -473,6 +483,7 @@ func (b *Broker) flush(ctx context.Context) {
 	}
 	b.mu.Unlock()
 	for _, name := range due {
+		began := b.opts.Clock.Now()
 		snap, err := b.snapshot(ctx, name)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -482,6 +493,7 @@ func (b *Broker) flush(ctx context.Context) {
 		}
 		b.mu.Lock()
 		if f := b.feeds[name]; f != nil { // its last subscriber may have left meanwhile
+			f.cost = b.opts.Clock.Now().Sub(began)
 			for s := range f.subs {
 				select { // the latest replaces a snapshot not read yet
 				case <-s.c:

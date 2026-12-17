@@ -21,8 +21,9 @@ func TestMigrateV01(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Back to version 1: migration 002 only adds the column.
-	_, err = c.Exec(ctx, `ALTER TABLE proposals DROP COLUMN outcome; DELETE FROM schema_version WHERE version > 1;
+	// Back to version 1: what the migrations since added goes.
+	_, err = c.Exec(ctx, `ALTER TABLE proposals DROP COLUMN outcome; DROP INDEX deliveries_finished;
+		DELETE FROM schema_version WHERE version > 1;
 		INSERT INTO proposals (id, pipeline, kind, base_revision, patch, patch_sha256, paths, steps, rationale, insights,
 			fingerprint, state, report, created_by, created_at, updated_at)
 		VALUES ('p1', 'listings', 'config', '', '', '', '[]', '[]', '', '[]', '', 'accepted', 'null', '', now(), now())`)

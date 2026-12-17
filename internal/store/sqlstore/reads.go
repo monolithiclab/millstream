@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -414,44 +416,57 @@ func (s *Store) StreamCounts(ctx context.Context, pipelineName, runID string) (m
 	return out, nil
 }
 
-// StepStats returns each step's deliveries by state, and those finished since since.
+// StepStats returns each step's deliveries by state, and those finished since since, by step.
 func (s *Store) StepStats(ctx context.Context, pipelineName string, since time.Time) ([]store.StepStats, error) {
-	type row struct {
-		step, state       string
-		created, finished TimeCol
+	byStep := map[string]*store.StepStats{}
+	of := func(step string) *store.StepStats {
+		if byStep[step] == nil {
+			byStep[step] = &store.StepStats{Step: step}
+		}
+		return byStep[step]
 	}
-	rows, err := scan(ctx, s.read, `SELECT step, state, created_at, finished_at FROM deliveries
-		WHERE pipeline = ? AND (state IN (?, ?, ?) OR finished_at >= ?) ORDER BY step`,
-		[]any{pipelineName, store.DeliveryPending, store.DeliveryLeased, store.DeliveryAwaitingReview, formatTime(since)},
-		func(rows *sql.Rows) (row, error) {
-			var r row
-			err := rows.Scan(&r.step, &r.state, &r.created, &r.finished)
-			return r, err
+	// Two queries, each along an index: the unfinished are counted there, the finished ones read for their latencies.
+	_, err := scan(ctx, s.read, `SELECT step, state, COUNT(*) FROM deliveries
+		WHERE pipeline = ? AND state IN (?, ?, ?) GROUP BY step, state`,
+		[]any{pipelineName, store.DeliveryPending, store.DeliveryLeased, store.DeliveryAwaitingReview},
+		func(rows *sql.Rows) (struct{}, error) {
+			var step, state string
+			var n int64
+			err := rows.Scan(&step, &state, &n)
+			switch store.DeliveryState(state) {
+			case store.DeliveryPending:
+				of(step).Pending = n
+			case store.DeliveryLeased:
+				of(step).Leased = n
+			default:
+				of(step).AwaitingReview = n
+			}
+			return struct{}{}, err
 		})
 	if err != nil {
 		return nil, fmt.Errorf("step stats of %s: %w", pipelineName, err)
 	}
-	var out []store.StepStats
-	for _, r := range rows {
-		if len(out) == 0 || out[len(out)-1].Step != r.step {
-			out = append(out, store.StepStats{Step: r.step})
-		}
-		st := &out[len(out)-1]
-		switch store.DeliveryState(r.state) {
-		case store.DeliveryPending:
-			st.Pending++
-		case store.DeliveryLeased:
-			st.Leased++
-		case store.DeliveryAwaitingReview:
-			st.AwaitingReview++
-		default:
-			created, finished := r.created.Time, r.finished.Time
+	_, err = scan(ctx, s.read, `SELECT step, state, created_at, finished_at FROM deliveries
+		WHERE pipeline = ? AND finished_at >= ? AND state NOT IN (?, ?, ?)`,
+		[]any{pipelineName, formatTime(since), store.DeliveryPending, store.DeliveryLeased, store.DeliveryAwaitingReview},
+		func(rows *sql.Rows) (struct{}, error) {
+			var step, state string
+			var created, finished TimeCol
+			err := rows.Scan(&step, &state, &created, &finished)
+			st := of(step)
 			st.Finished++
-			if store.DeliveryState(r.state) == store.DeliveryDead {
+			if store.DeliveryState(state) == store.DeliveryDead {
 				st.Dead++
 			}
-			st.Latencies = append(st.Latencies, max(finished.Sub(created), 0))
-		}
+			st.Latencies = append(st.Latencies, max(finished.Sub(created.Time), 0))
+			return struct{}{}, err
+		})
+	if err != nil {
+		return nil, fmt.Errorf("step stats of %s: %w", pipelineName, err)
+	}
+	out := make([]store.StepStats, 0, len(byStep))
+	for _, step := range slices.Sorted(maps.Keys(byStep)) {
+		out = append(out, *byStep[step])
 	}
 	return out, nil
 }

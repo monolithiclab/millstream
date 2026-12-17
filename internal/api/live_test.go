@@ -598,6 +598,35 @@ func TestLiveCursor(t *testing.T) {
 
 // A pipeline's snapshots never go back in time, even when one taken before the first arrives after it; a feed exists
 // only for a pipeline that does, and only while someone subscribes.
+// slowStats is a store whose step stats take a while.
+type slowStats struct {
+	store.Store
+	read func()
+}
+
+func (s slowStats) StepStats(ctx context.Context, name string, since time.Time) ([]store.StepStats, error) {
+	s.read()
+	return s.Store.StepStats(ctx, name, since)
+}
+
+// A snapshot that takes 100 ms to read is read every 2 s, not every 250 ms: watching a busy pipeline costs a twentieth
+// of the broker's time.
+func TestLiveSnapshotBacksOff(t *testing.T) {
+	f := readFixture(t)
+	b := must(NewBroker(BrokerOptions{Clock: f.clock,
+		Store: slowStats{f.st, func() { f.clock.Advance(100 * time.Millisecond) }}}))
+	must(0, b.Start(f.ctx))
+	sub, _ := must2(b.SubscribePipeline(f.ctx, "listings"))
+	defer sub.Close()
+	b.fanoutLocked(store.Event{Pipeline: "listings"}) // nothing else runs
+	began := f.clock.Now()
+	b.flush(f.ctx)
+	b.fanoutLocked(store.Event{Pipeline: "listings"})
+	if due, _ := b.nextDue(); due.Sub(began) != 2*time.Second {
+		t.Errorf("the next snapshot is due after %s, want 2s", due.Sub(began))
+	}
+}
+
 func TestLiveSnapshotOrder(t *testing.T) {
 	e := newLiveEnv(t, BrokerOptions{}, scratch)
 	s := e.open(t, "/api/v1/live/pipelines/listings", nil)
