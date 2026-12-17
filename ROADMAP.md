@@ -254,8 +254,9 @@ first is missing: identity, an accountable owner per agent, and records their ow
 ## Execution (icebox)
 
 - Streaming publication (`commit: emit`): outputs visible as they are emitted, for long crawls (D20).
-- Run-wide aggregation (`collect`): a barrier per run and a JSON Lines artifact of the run's items, then grouping by
-  key or by time window (D16).
+- Run-wide aggregation (`collect`): run steps in parallel and wait for all of them, with a barrier per run and a JSON
+  Lines artifact of the run's items, then grouping by key or by time window (D16). Requested on 2026-12-17:
+  [need, behaviour and acceptance criteria](docs/research/20261217.run-aggregation-request.md).
 - Weighted priorities between pipelines, and rate pools shared across pipelines.
 - Action process resource limits, memory monitoring and recycling (memory and CPU limits for containers, RSS
   sampling, recycling by memory or item count).

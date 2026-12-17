@@ -48,7 +48,7 @@ editor; `make docs` checks that every link here resolves.
 | [specs/](specs/) | Design specs, one per piece of work, dated `YYYYMMDD.<topic>-design.md` |
 | [plans/](plans/) | Implementation plans, each paired with its spec and ending with execution notes on what was built |
 | [reviews/](reviews/) | Reviews and retrospectives, such as the [post-mortem of the proof of concept](reviews/20261020.postmortem.md) |
-| [research/](research/) | External reference material: the [naming note](research/20261014.naming.md), a [competitive analysis](research/20261022.convex-workflow.md) of Convex Workflow, an [analysis of agentic harnesses](research/20261026.agentic-harnesses.md) and an [analysis of self-improving software](research/20261105.self-improving-software.md) |
+| [research/](research/) | External reference material and feature requests: the [naming note](research/20261014.naming.md), a [competitive analysis](research/20261022.convex-workflow.md) of Convex Workflow, an [analysis of agentic harnesses](research/20261026.agentic-harnesses.md), an [analysis of self-improving software](research/20261105.self-improving-software.md) and the [request for run-wide aggregation](research/20261217.run-aggregation-request.md) |
 | [design/](design/) | The UI design brief and the design canvas snapshot |
 
 Parked ideas and follow-ups are in the [roadmap](../ROADMAP.md).
