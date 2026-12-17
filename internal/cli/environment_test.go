@@ -35,6 +35,8 @@ func TestDefaultsMatchConstants(t *testing.T) {
 		"improve.distill.minCoverage":   im.Distill.MinCoverage == distill.DefaultMinCoverage,
 		"improve.distill.auditRate":     im.Distill.AuditRate == distill.DefaultAuditRate,
 		"improve.filter.maxFalseDrop":   im.Filter.MaxFalseDrop == insights.DefaultFilterMaxFalseDrop,
+		"improve.measure.runs":          im.Measure.Runs == insights.DefaultMeasureRuns,
+		"improve.measure.minItems":      im.Measure.MinItems == insights.DefaultMeasureMinItems,
 	} {
 		if !eq {
 			t.Errorf("%s: the default tag and the constant differ", name)

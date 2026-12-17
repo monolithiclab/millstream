@@ -43,13 +43,10 @@ type published struct {
 	RunID, Stream string
 }
 
-// readAttempts returns the attempts of a pipeline that ended at or after since, and the items it published since.
-func readAttempts(ctx context.Context, st store.Store, pipelineName string, since time.Time) ([]Attempt,
-	[]published, error,
-) {
-	evs, err := st.PipelineEvents(ctx, store.EventFilter{
-		Pipeline: pipelineName, Kinds: append([]string{store.EventItemPublished}, attemptKinds...), Since: since,
-	})
+// readAttempts returns the attempts f selects the ends of, and the items published among its events.
+func readAttempts(ctx context.Context, st store.Store, f store.EventFilter) ([]Attempt, []published, error) {
+	f.Kinds = append([]string{store.EventItemPublished}, attemptKinds...)
+	evs, err := st.PipelineEvents(ctx, f)
 	if err != nil {
 		return nil, nil, err
 	}

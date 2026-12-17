@@ -112,7 +112,7 @@ func BuildReport(ctx context.Context, st store.Store, pipelineName, runID string
 	for _, p := range past {
 		since = minTime(since, p.StartedAt)
 	}
-	attempts, published, err := readAttempts(ctx, st, pipelineName, since)
+	attempts, published, err := readAttempts(ctx, st, store.EventFilter{Pipeline: pipelineName, Since: since})
 	if err != nil {
 		return nil, err
 	}

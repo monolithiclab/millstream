@@ -56,22 +56,25 @@ func readAudits(ctx context.Context, st store.Store, pipelineName string, since 
 	return out, nil
 }
 
-// drifts finds, per step, the audits of the window: a warning when the fallback disagreed with the primary on more
-// than DriftDisagreement of those with an agreement (at least driftMinAudits), with the disagreeing items as
-// samples. A step under the threshold is not an insight.
-func drifts(d *Data) []store.Insight {
-	type tally struct {
-		agreed, disagreed, failed int
-		samples                   []string
-	}
-	steps := map[string]*tally{}
+// auditTally counts a step's audits by outcome; those disagreeing give its samples.
+type auditTally struct {
+	agreed, disagreed, failed int
+	samples                   []string
+}
+
+// judged is how many audits gave an agreement.
+func (t *auditTally) judged() int { return t.agreed + t.disagreed }
+
+// audited adds up the audits that ended in the window, per step.
+func (d *Data) audited() map[string]*auditTally {
+	steps := map[string]*auditTally{}
 	for _, a := range d.Audits {
 		if !d.inWindow(a.TS) {
 			continue
 		}
 		t := steps[a.Step]
 		if t == nil {
-			t = &tally{}
+			t = &auditTally{}
 			steps[a.Step] = t
 		}
 		switch {
@@ -84,10 +87,18 @@ func drifts(d *Data) []store.Insight {
 			t.samples = appendSample(t.samples, a.ItemID)
 		}
 	}
+	return steps
+}
+
+// drifts finds, per step, the audits of the window: a warning when the fallback disagreed with the primary on more
+// than DriftDisagreement of those with an agreement (at least driftMinAudits), with the disagreeing items as
+// samples. A step under the threshold is not an insight.
+func drifts(d *Data) []store.Insight {
+	steps := d.audited()
 	var out []store.Insight
 	for _, step := range slices.Sorted(maps.Keys(steps)) {
 		t := steps[step]
-		judged := t.agreed + t.disagreed
+		judged := t.judged()
 		if judged < driftMinAudits {
 			continue
 		}

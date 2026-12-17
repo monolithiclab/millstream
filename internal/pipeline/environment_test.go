@@ -67,6 +67,7 @@ improve:
   validation: { timeout: 45m }
   distill: { minDeliveries: 50, language: go, minAgreement: 0.9, minCoverage: 0.5, auditRate: 0.1 }
   filter: { maxFalseDrop: 0.02 }
+  measure: { runs: 3, minItems: 10 }
 prices: { claude-sonnet-5-5: { inPerMtok: 3, outPerMtok: 15.5 } }
 runtime: { container: podman }
 agents: { allowUnsandboxed: true, image: "agents:1", linuxBinary: /opt/millstream-linux }
@@ -96,7 +97,7 @@ engine: { lockCheck: 2s, keepalive: 3s }
 			Budget:    BudgetConfig{DayUSD: 5}, Evidence: EvidenceConfig{Sample: 50, TTL: 3 * day},
 			Backtest: BacktestConfig{Sample: 20}, Validation: ValidationConfig{Timeout: Duration(45 * time.Minute)},
 			Distill: DistillConfig{MinDeliveries: 50, Language: "go", MinAgreement: 0.9, MinCoverage: 0.5, AuditRate: 0.1},
-			Filter:  FilterConfig{MaxFalseDrop: 0.02}},
+			Filter:  FilterConfig{MaxFalseDrop: 0.02}, Measure: MeasureConfig{Runs: 3, MinItems: 10}},
 		Prices:  map[string]Price{"claude-sonnet-5-5": {InPerMtok: 3, OutPerMtok: 15.5}},
 		Runtime: RuntimeConfig{Container: RuntimePodman},
 		Agents:  AgentsConfig{AllowUnsandboxed: true, Image: "agents:1", LinuxBinary: "/opt/millstream-linux"},

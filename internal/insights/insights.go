@@ -3,7 +3,8 @@
 // attempts (their errors, costs and the actions' metrics), its review decisions and samples, and the critical paths
 // of its recent runs, the lineage of the items its filters and reviewers discarded or decided, and the fallback
 // audits that ended, and finds the kinds this build computes: slowStep, failureCluster, cost, reviewPattern, waste,
-// distillable, unschedulable and drift (from audits). Each insight's id is a fingerprint
+// distillable, unschedulable, drift (from audits) and missedEffect, from the outcomes it measures first of the
+// proposals applied (measure.go). Each insight's id is a fingerprint
 // of what it is about, so the store updates one row for a recurring problem and resolves it once the projector no
 // longer finds it.
 //
@@ -59,7 +60,7 @@ const (
 // Kinds are the insight kinds this build computes.
 var Kinds = []string{pipeline.InsightSlowStep, pipeline.InsightFailureCluster, pipeline.InsightCost,
 	pipeline.InsightReviewPattern, pipeline.InsightWaste, pipeline.InsightDistillable, pipeline.InsightUnschedulable,
-	pipeline.InsightDrift}
+	pipeline.InsightDrift, pipeline.InsightMissedEffect}
 
 // Data is what the projector reads of one pipeline.
 type Data struct {
@@ -80,8 +81,12 @@ type Data struct {
 	Audits []AuditOutcome
 	// Items are the items the lineage walks need, by id (loadLineage).
 	Items map[string]store.Item
+	// Missed are the applied proposals whose outcome missed its prediction, measured under the active revision.
+	Missed []store.Proposal
 	// payloads caches the items' decoded payloads (value).
 	payloads map[string]any
+	// start overrides the window's start: an outcome's side is all of its runs, whenever they ran (measure.go).
+	start time.Time
 }
 
 // PendingStep is a step whose pending deliveries no registered node can take: Count of them, waiting for a node
@@ -96,7 +101,12 @@ type PendingStep struct {
 // the classes of the attempts no runtime could take (metrics.UnschedulableClasses).
 const ClassNoNode = "noNode"
 
-func (d *Data) windowStart() time.Time { return d.Now.Add(-Window) }
+func (d *Data) windowStart() time.Time {
+	if !d.start.IsZero() {
+		return d.start
+	}
+	return d.Now.Add(-Window)
+}
 
 // Load reads what the projector needs of a pipeline at now.
 func Load(ctx context.Context, st store.Store, pipelineName string, now time.Time, cfg Config) (*Data, error) {
@@ -108,10 +118,10 @@ func Load(ctx context.Context, st store.Store, pipelineName string, now time.Tim
 	if d.Deliveries, err = st.Deliveries(ctx, store.DeliveryFilter{Pipeline: pipelineName, Since: since}); err != nil {
 		return nil, fmt.Errorf("insights of %s: %w", pipelineName, err)
 	}
-	if d.Attempts, _, err = readAttempts(ctx, st, pipelineName, since); err != nil {
+	if d.Attempts, _, err = readAttempts(ctx, st, store.EventFilter{Pipeline: pipelineName, Since: since}); err != nil {
 		return nil, fmt.Errorf("insights of %s: %w", pipelineName, err)
 	}
-	if d.Decisions, d.Samples, err = readReviews(ctx, st, pipelineName, since); err != nil {
+	if d.Decisions, d.Samples, err = readReviews(ctx, st, store.EventFilter{Pipeline: pipelineName, Since: since}); err != nil {
 		return nil, fmt.Errorf("insights of %s: %w", pipelineName, err)
 	}
 	if d.Audits, err = readAudits(ctx, st, pipelineName, since); err != nil {
@@ -157,8 +167,9 @@ func runPath(ctx context.Context, st store.Store, r store.Run, review map[string
 	return CriticalPath(ds, items, review, now), nil
 }
 
-// Project runs the projector for a pipeline at now and records what it finds for the kinds its insights key leaves
-// on. With insights off it records nothing, and the insights already recorded keep their state.
+// Project runs the projector for a pipeline at now: it measures the applied proposals that are due, then records what
+// it finds for the kinds its insights key leaves on. With insights off it records nothing, and the insights already
+// recorded keep their state.
 func Project(ctx context.Context, st store.Store, p *pipeline.Pipeline, now time.Time, cfg Config) error {
 	keys, err := p.InsightsConfig()
 	if err != nil {
@@ -171,10 +182,15 @@ func Project(ctx context.Context, st store.Store, p *pipeline.Pipeline, now time
 	if cfg.Steps == nil {
 		cfg.Steps = StepsOf(p, nil)
 	}
+	missed, err := measure(ctx, st, p.Name, now, cfg)
+	if err != nil {
+		return fmt.Errorf("measure the proposals of %s: %w", p.Name, err)
+	}
 	d, err := Load(ctx, st, p.Name, now, cfg)
 	if err != nil {
 		return err
 	}
+	d.Missed = missed
 	return st.RecordInsights(ctx, store.InsightReport{Pipeline: p.Name, Kinds: kinds, Insights: Compute(d, kinds)})
 }
 
@@ -200,6 +216,8 @@ func Compute(d *Data, kinds []string) []store.Insight {
 			found = unschedulable(d)
 		case pipeline.InsightDrift:
 			found = drifts(d)
+		case pipeline.InsightMissedEffect:
+			found = missedEffects(d)
 		}
 		out = append(out, found...)
 	}
@@ -216,6 +234,21 @@ func (d *Data) insight(kind, scope, severity string, evidence map[string]any, id
 		Pipeline: d.Pipeline, ID: Fingerprint(kind, d.Pipeline, id...), Kind: kind, Scope: scope,
 		WindowStart: d.windowStart(), WindowEnd: d.Now, Severity: severity, Evidence: body,
 	}
+}
+
+// latencies are the latencies of each step's deliveries that finished in the window, and in the baseline.
+func (d *Data) latencies() (window, baseline map[string][]time.Duration) {
+	window, baseline = map[string][]time.Duration{}, map[string][]time.Duration{}
+	for _, dl := range d.Deliveries {
+		switch {
+		case dl.FinishedAt.IsZero() || dl.FinishedAt.After(d.Now):
+		case !dl.FinishedAt.Before(d.windowStart()):
+			window[dl.Step] = append(window[dl.Step], dl.Latency(d.Now))
+		case !dl.FinishedAt.Before(d.windowStart().Add(-Baseline)):
+			baseline[dl.Step] = append(baseline[dl.Step], dl.Latency(d.Now))
+		}
+	}
+	return window, baseline
 }
 
 // slowSteps finds the step holding more than half of the recent runs' critical paths, with how their time splits
@@ -241,16 +274,7 @@ func slowSteps(d *Data) []store.Insight {
 			samples[s.Step] = appendSample(samples[s.Step], s.Item)
 		}
 	}
-	window, baseline := map[string][]time.Duration{}, map[string][]time.Duration{}
-	for _, dl := range d.Deliveries {
-		switch {
-		case dl.FinishedAt.IsZero() || dl.FinishedAt.After(d.Now):
-		case !dl.FinishedAt.Before(d.windowStart()):
-			window[dl.Step] = append(window[dl.Step], dl.Latency(d.Now))
-		case !dl.FinishedAt.Before(d.windowStart().Add(-Baseline)):
-			baseline[dl.Step] = append(baseline[dl.Step], dl.Latency(d.Now))
-		}
-	}
+	window, baseline := d.latencies()
 	steps := slices.Sorted(maps.Keys(onPath))
 	for s := range window {
 		if _, ok := onPath[s]; !ok {
@@ -454,15 +478,22 @@ func (s *spend) model(name string) *modelSpend {
 	return m
 }
 
-// costs reports the spend of every step that spent in the window: cost per output and per item the pipeline's
-// review steps approved in the window, turns per delivery and schema-validation failures, by model. It is a warning when the cost per output regressed against the baseline or
-// schema validation fails often.
-func costs(d *Data) []store.Insight {
+// perOutput is the cost per output published, nil when there is none.
+func (s *spend) perOutput() *float64 {
+	if s.outputs == 0 {
+		return nil
+	}
+	v := round6(s.cost / float64(s.outputs))
+	return &v
+}
+
+// spends adds up each step's spend over the attempts that ended in the window, and in the baseline.
+func (d *Data) spends() (window, baseline map[string]*spend) {
 	items := map[string]string{}
 	for _, dl := range d.Deliveries {
 		items[dl.ID] = dl.ItemID
 	}
-	window, baseline := map[string]*spend{}, map[string]*spend{}
+	window, baseline = map[string]*spend{}, map[string]*spend{}
 	for _, a := range d.Attempts {
 		var period map[string]*spend
 		switch {
@@ -513,6 +544,14 @@ func costs(d *Data) []store.Insight {
 			s.samples = appendSample(s.samples, it)
 		}
 	}
+	return window, baseline
+}
+
+// costs reports the spend of every step that spent in the window: cost per output and per item the pipeline's
+// review steps approved in the window, turns per delivery and schema-validation failures, by model. It is a warning
+// when the cost per output regressed against the baseline or schema validation fails often.
+func costs(d *Data) []store.Insight {
+	window, baseline := d.spends()
 	approved := d.approvals()
 	var out []store.Insight
 	for _, step := range slices.Sorted(maps.Keys(window)) {
@@ -520,7 +559,7 @@ func costs(d *Data) []store.Insight {
 		if len(s.models) == 0 {
 			continue // no spend and no harness
 		}
-		ev := map[string]any{"costUsd": round6(s.cost), "outputs": s.outputs, "costPerOutput": nil,
+		ev := map[string]any{"costUsd": round6(s.cost), "outputs": s.outputs, "costPerOutput": s.perOutput(),
 			"costPerApprovedItem": nil, "baselineCostPerOutput": nil, "turnsPerDelivery": nil,
 			"samples": nonNil(s.samples)}
 		if approved > 0 {
@@ -530,7 +569,6 @@ func costs(d *Data) []store.Insight {
 		var perOutput float64
 		if s.outputs > 0 {
 			perOutput = s.cost / float64(s.outputs)
-			ev["costPerOutput"] = round6(perOutput)
 		}
 		if b := baseline[step]; b != nil && b.outputs >= minSamples {
 			base := b.cost / float64(b.outputs)
@@ -653,6 +691,9 @@ func Summary(in store.Insight) string {
 	case pipeline.InsightDrift:
 		return fmt.Sprintf("the fallback disagreed with the primary on %s of %s audits (%s disagreed, %s failed)",
 			p("disagreementShare"), f("audits"), f("disagreed"), f("failed"))
+	case pipeline.InsightMissedEffect:
+		return fmt.Sprintf("proposal %s missed its effect: %s is %s, was %s, %s", f("proposal"), f("figure"),
+			f("after"), f("before"), unit("predicted", "predicted ", "", "no prediction"))
 	case pipeline.InsightWaste:
 		return fmt.Sprintf("%s items discarded downstream, %s of %s wasted (%s)", f("discardedItems"),
 			usd("wastedCostUsd"), usd("costUsd"), p("wasteShare"))

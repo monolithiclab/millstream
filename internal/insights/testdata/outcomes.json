@@ -1,0 +1,80 @@
+[
+  {
+    "missedEffect": null,
+    "outcome": {
+      "verdict": "met",
+      "insight": "in_gate",
+      "step": "gate",
+      "figure": "editRate",
+      "before": {
+        "runs": 5,
+        "items": 40,
+        "figure": 0.5,
+        "costPerApprovedItem": 0.01,
+        "interventionRate": 1,
+        "coverage": null
+      },
+      "after": {
+        "runs": 5,
+        "items": 40,
+        "figure": 0.125,
+        "costPerApprovedItem": 0.01,
+        "interventionRate": 1,
+        "coverage": null
+      },
+      "predicted": 0.1,
+      "revision": 2,
+      "measuredAt": "2026-10-15T12:00:00Z"
+    }
+  },
+  {
+    "missedEffect": [
+      {
+        "id": "in_a5487e5ff7620669",
+        "kind": "missedEffect",
+        "scope": "gate",
+        "severity": "warning",
+        "window": [
+          "2026-10-14T13:00:00Z",
+          "2026-10-15T13:00:00Z"
+        ],
+        "summary": "proposal pr_1 missed its effect: editRate is 0.375, was 0.5, predicted 0.1",
+        "evidence": {
+          "after": 0.375,
+          "before": 0.5,
+          "figure": "editRate",
+          "insight": "in_gate",
+          "measuredAt": "2026-10-15T12:00:00Z",
+          "predicted": 0.1,
+          "proposal": "pr_1",
+          "samples": []
+        }
+      }
+    ],
+    "outcome": {
+      "verdict": "missed",
+      "insight": "in_gate",
+      "step": "gate",
+      "figure": "editRate",
+      "before": {
+        "runs": 5,
+        "items": 40,
+        "figure": 0.5,
+        "costPerApprovedItem": 0.01,
+        "interventionRate": 1,
+        "coverage": null
+      },
+      "after": {
+        "runs": 5,
+        "items": 40,
+        "figure": 0.375,
+        "costPerApprovedItem": 0.01,
+        "interventionRate": 1,
+        "coverage": null
+      },
+      "predicted": 0.1,
+      "revision": 2,
+      "measuredAt": "2026-10-15T12:00:00Z"
+    }
+  }
+]

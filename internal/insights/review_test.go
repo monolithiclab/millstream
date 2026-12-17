@@ -57,7 +57,7 @@ func TestGoldenReviewPattern(t *testing.T) {
 	}
 	d := &Data{Pipeline: "shop", Now: now}
 	var err error
-	if d.Decisions, d.Samples, err = readReviews(t.Context(), eventStore{evs: evs}, "shop", time.Time{}); err != nil {
+	if d.Decisions, d.Samples, err = readReviews(t.Context(), eventStore{evs: evs}, store.EventFilter{}); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 10 {
@@ -77,7 +77,7 @@ func TestGoldenReviewPattern(t *testing.T) {
 	}
 	golden(t, "review_pattern.json", append(body, '\n'))
 	if _, _, err := readReviews(t.Context(), eventStore{evs: []store.Event{ev(1, store.EventReviewDecided, `[`)}},
-		"shop", time.Time{}); err == nil {
+		store.EventFilter{}); err == nil {
 		t.Fatal("a malformed event was read")
 	}
 }

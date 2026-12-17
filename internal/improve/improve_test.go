@@ -69,7 +69,7 @@ func TestPackage(t *testing.T) {
 		t.Fatalf("opportunities trigger %+v: want %v at any severity", tr["opportunities"], pipeline.InsightOpportunities)
 	}
 	// A kind that drafts fires exactly one of them, so no insight starts two runs and pays for two drafts; the
-	// others (cost, waste, drift, unschedulable) fire none, as no idea answers them.
+	// others (cost, waste, drift, unschedulable, missedEffect) fire none, as no idea answers them.
 	for _, kind := range pipeline.InsightKinds {
 		fires := btoi(slices.Contains(problems.Kinds, kind)) + btoi(slices.Contains(opportunities.Kinds, kind))
 		if want := btoi(slices.Contains(drafting, kind)); fires != want {

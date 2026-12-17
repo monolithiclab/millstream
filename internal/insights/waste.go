@@ -19,12 +19,28 @@ type discard struct {
 	Items int    `json:"items"`
 }
 
-// wastes finds, per step that spent, the items it paid for that a later filter, dedupe or reviewer discarded in the
-// window (spec section 11.1): walking each discarded item's lineage upwards, every paid delivery that published an
-// ancestor of it is charged its cost over its outputs, once per ancestor. At least minSamples discarded items make
-// an insight, a warning when a quarter of the step's cost in the window or more was wasted; when a filter discarded
-// the most, it suggests moving that filter upstream of the step.
-func wastes(d *Data) []store.Insight {
+// waste is what a step paid for that was discarded downstream.
+type waste struct {
+	items   int
+	cost    float64
+	charged map[string]bool // ancestors whose cost is counted
+	by      map[string]*discard
+	samples []string
+}
+
+// share is the share of the step's cost spent in the window that was wasted, nil when it spent nothing.
+func (w *waste) share(spent float64) *float64 {
+	if spent <= 0 {
+		return nil
+	}
+	v := round(min(w.cost/spent, 1))
+	return &v
+}
+
+// wasted charges each step that spent for the items a later filter, dedupe or reviewer discarded in the window (spec
+// section 11.1): walking each discarded item's lineage upwards, every paid delivery that published an ancestor of it
+// is charged its cost over its outputs, once per ancestor.
+func (d *Data) wasted() map[string]*waste {
 	producers := map[[2]string]store.Delivery{} // by step and input item
 	for _, dl := range d.Deliveries {
 		producers[[2]string{dl.Step, dl.ItemID}] = dl
@@ -41,14 +57,7 @@ func wastes(d *Data) []store.Insight {
 			rejected[r.Delivery] = true
 		}
 	}
-	type tally struct {
-		items   int
-		cost    float64
-		charged map[string]bool // ancestors whose cost is counted
-		by      map[string]*discard
-		samples []string
-	}
-	byStep := map[string]*tally{}
+	byStep := map[string]*waste{}
 	for _, dl := range d.Deliveries {
 		if dl.State != store.DeliveryFiltered || !d.inWindow(dl.FinishedAt) {
 			continue
@@ -65,7 +74,7 @@ func wastes(d *Data) []store.Insight {
 			}
 			t := byStep[it.Step]
 			if t == nil {
-				t = &tally{charged: map[string]bool{}, by: map[string]*discard{}}
+				t = &waste{charged: map[string]bool{}, by: map[string]*discard{}}
 				byStep[it.Step] = t
 			}
 			if !t.charged[it.ID] {
@@ -84,6 +93,14 @@ func wastes(d *Data) []store.Insight {
 			t.samples = appendSample(t.samples, dl.ItemID)
 		}
 	}
+	return byStep
+}
+
+// wastes finds the steps whose waste is at least minSamples discarded items, a warning when a quarter of the step's
+// cost in the window or more was wasted; when a filter discarded the most, it suggests moving that filter upstream
+// of the step.
+func wastes(d *Data) []store.Insight {
+	byStep := d.wasted()
 	spent := d.stepCosts()
 	var out []store.Insight
 	for _, step := range slices.Sorted(maps.Keys(byStep)) {
@@ -97,15 +114,11 @@ func wastes(d *Data) []store.Insight {
 		}
 		slices.SortFunc(by, func(a, b discard) int { return cmp.Or(cmp.Compare(b.Items, a.Items), cmp.Compare(a.Step, b.Step)) })
 		ev := map[string]any{"discardedItems": t.items, "wastedCostUsd": round6(t.cost),
-			"costUsd": round6(spent[step]), "wasteShare": nil, "byStep": by, "suggestion": nil,
+			"costUsd": round6(spent[step]), "wasteShare": t.share(spent[step]), "byStep": by, "suggestion": nil,
 			"samples": nonNil(t.samples)}
 		severity := SeverityInfo
-		if spent[step] > 0 {
-			share := min(t.cost/spent[step], 1)
-			ev["wasteShare"] = round(share)
-			if share >= wasteShare {
-				severity = SeverityWarning
-			}
+		if spent[step] > 0 && t.cost/spent[step] >= wasteShare {
+			severity = SeverityWarning
 		}
 		if by[0].Kind == pipeline.BuiltinFilter {
 			ev["suggestion"] = map[string]any{"kind": "topology", "moveUpstream": by[0].Step, "before": step}

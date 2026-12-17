@@ -52,12 +52,10 @@ type SampleOutcome struct {
 	Agreement string
 }
 
-// readReviews returns a pipeline's review decisions and sample outcomes recorded at or after since.
-func readReviews(ctx context.Context, st store.Store, pipelineName string, since time.Time) ([]Decision,
-	[]SampleOutcome, error,
-) {
-	evs, err := st.PipelineEvents(ctx, store.EventFilter{Pipeline: pipelineName, Since: since,
-		Kinds: []string{store.EventReviewDecided, store.EventSampleDecided, store.EventSampleExpired}})
+// readReviews returns the review decisions and sample outcomes among the events f selects.
+func readReviews(ctx context.Context, st store.Store, f store.EventFilter) ([]Decision, []SampleOutcome, error) {
+	f.Kinds = []string{store.EventReviewDecided, store.EventSampleDecided, store.EventSampleExpired}
+	evs, err := st.PipelineEvents(ctx, f)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -117,12 +115,41 @@ type reviewStats struct {
 	samples                                    []string
 	// people are the decisions of a person, for attribution and the proposal hints.
 	people []Decision
+	// reached counts the deliveries of the step created in the window.
+	reached int
 }
 
-// reviewPatterns reports, per review step with decisions or samples in the window: decisions by outcome and
-// rejections by reason code, the pointers reviewers edit most, time to decision, sampled-rule agreement (a warning
-// under 90%), and the intervention rate: items a person decided over items reaching the step.
-func reviewPatterns(d *Data) []store.Insight {
+func (s *reviewStats) decisions() int { return s.approved + s.rejected + s.autoApproved + s.timedOut }
+
+// items is how many items reached the step, at least those decided.
+func (s *reviewStats) items() int { return max(s.reached, s.decisions()) }
+
+// editRate is the share of a person's approvals they edited.
+func (s *reviewStats) editRate() *float64 { return share(s.editedApprovals, s.approved) }
+
+// rejectionRate is the share of the decisions that rejected, whoever decided.
+func (s *reviewStats) rejectionRate() *float64 {
+	rejected := 0
+	for _, n := range s.byReason {
+		rejected += n
+	}
+	return share(rejected, s.decisions())
+}
+
+// interventionRate is the items a person decided over the items reaching the step.
+func (s *reviewStats) interventionRate() *float64 { return share(s.approved+s.rejected, s.items()) }
+
+// share is n over of, nil when of is 0.
+func share(n, of int) *float64 {
+	if of == 0 {
+		return nil
+	}
+	v := round(float64(n) / float64(of))
+	return &v
+}
+
+// reviews adds up the window's decisions and samples per review step.
+func (d *Data) reviews() map[string]*reviewStats {
 	items, reached := map[string]string{}, map[string]int{}
 	for _, dl := range d.Deliveries {
 		items[dl.ID] = dl.ItemID
@@ -177,17 +204,28 @@ func reviewPatterns(d *Data) []store.Insight {
 			stats(o.Step).agreement[o.Agreement]++
 		}
 	}
+	for step, s := range steps {
+		s.reached = reached[step]
+	}
+	return steps
+}
+
+// reviewPatterns reports, per review step with decisions or samples in the window: decisions by outcome and
+// rejections by reason code, the pointers reviewers edit most, time to decision, sampled-rule agreement (a warning
+// under 90%), and the intervention rate: items a person decided over items reaching the step.
+func reviewPatterns(d *Data) []store.Insight {
+	steps := d.reviews()
 	var out []store.Insight
 	for _, step := range slices.Sorted(maps.Keys(steps)) {
 		s := steps[step]
-		decisions := s.approved + s.rejected + s.autoApproved + s.timedOut
 		ev := map[string]any{
 			"decisions": map[string]int{"approved": s.approved, "rejected": s.rejected, "autoApproved": s.autoApproved,
 				"timedOut": s.timedOut},
-			"rejectionsByReason": s.byReason, "rejectionRate": nil, "autoApprovalRate": nil, "editRate": nil,
+			"rejectionsByReason": s.byReason, "rejectionRate": s.rejectionRate(),
+			"autoApprovalRate": share(s.autoApproved, s.decisions()), "editRate": s.editRate(),
 			"editHotSpots": hotSpots(s.edited), "timeToDecisionP50Seconds": nil, "timeToDecisionP95Seconds": nil,
-			"samplesReviewed": s.agreement, "sampledAgreement": nil, "interventionRate": nil,
-			"samples": nonNil(s.samples),
+			"samplesReviewed": s.agreement, "sampledAgreement": nil,
+			"interventionRate": s.interventionRate(), "samples": nonNil(s.samples),
 		}
 		edits, unattributed := d.attribute(s.people)
 		ev["attribution"], ev["unattributedEdits"] = edits[:min(len(edits), maxHotSpots)], unattributed
@@ -195,23 +233,9 @@ func reviewPatterns(d *Data) []store.Insight {
 			ev["attribution"] = []attribution{}
 		}
 		ev["proposals"] = d.hints(step, s.people, edits)
-		if decisions > 0 {
-			rejected := 0
-			for _, n := range s.byReason {
-				rejected += n
-			}
-			ev["rejectionRate"] = round(float64(rejected) / float64(decisions))
-			ev["autoApprovalRate"] = round(float64(s.autoApproved) / float64(decisions))
-		}
-		if s.approved > 0 { // a person's approvals
-			ev["editRate"] = round(float64(s.editedApprovals) / float64(s.approved))
-		}
 		if len(s.times) > 0 {
 			ev["timeToDecisionP50Seconds"] = seconds(Percentile(s.times, 0.5))
 			ev["timeToDecisionP95Seconds"] = seconds(Percentile(s.times, 0.95))
-		}
-		if n := max(reached[step], decisions); n > 0 {
-			ev["interventionRate"] = round(float64(s.approved+s.rejected) / float64(n))
 		}
 		severity := SeverityInfo
 		if agree, disagree := s.agreement[store.SampleAgree], s.agreement[store.SampleDisagree]; agree+disagree > 0 {

@@ -17,6 +17,7 @@ const (
 	InsightDrift          = "drift"
 	InsightDistillable    = "distillable"
 	InsightUnschedulable  = "unschedulable"
+	InsightMissedEffect   = "missedEffect"
 )
 
 // SeverityInfo is the lowest insight severity; insights share warning and error with check's diagnostics.
@@ -31,7 +32,7 @@ func SeverityRank(s string) int { return slices.Index(Severities, s) }
 // InsightKinds are every kind of the spec, which insights.disable may name, including those a later milestone
 // computes.
 var InsightKinds = []string{InsightSlowStep, InsightFailureCluster, InsightCost, InsightReviewPattern, InsightWaste,
-	InsightDrift, InsightDistillable, InsightUnschedulable}
+	InsightDrift, InsightDistillable, InsightUnschedulable, InsightMissedEffect}
 
 // InsightOpportunities are the kinds that say what could improve rather than how bad something is: an agent step
 // predictable enough for code, the patterns in what reviewers do. Their severity, usually info, ranks no urgency, so

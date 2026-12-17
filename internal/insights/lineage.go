@@ -55,13 +55,15 @@ const (
 )
 
 // Config is what a pass reads besides the store: the steps of the active revision, the steps no registered node
-// can take now (as the engine finds them, spec section 5.10), and improve.distill.minDeliveries and
-// improve.filter.maxFalseDrop (zero: their defaults).
+// can take now (as the engine finds them, spec section 5.10), and improve.distill.minDeliveries,
+// improve.filter.maxFalseDrop, improve.measure.runs and improve.measure.minItems (zero: their defaults).
 type Config struct {
 	Steps                map[string]Step
 	Pending              []PendingStep
 	DistillMinDeliveries int
 	FilterMaxFalseDrop   float64
+	MeasureRuns          int
+	MeasureMinItems      int
 }
 
 // Lineage bounds.

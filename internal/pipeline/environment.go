@@ -137,6 +137,7 @@ type Improve struct {
 	Validation  ValidationConfig `yaml:"validation" env:"VALIDATION"`
 	Distill     DistillConfig    `yaml:"distill" env:"DISTILL"`
 	Filter      FilterConfig     `yaml:"filter" env:"FILTER"`
+	Measure     MeasureConfig    `yaml:"measure" env:"MEASURE"`
 }
 
 // PatchFileConfig is improve.patchFile.
@@ -177,6 +178,12 @@ type DistillConfig struct {
 // FilterConfig is improve.filter.
 type FilterConfig struct {
 	MaxFalseDrop float64 `yaml:"maxFalseDrop" env:"MAX_FALSE_DROP" default:"0.01" doc:"share of past approvals a proposed filter may drop, from 0 to 1"`
+}
+
+// MeasureConfig is improve.measure: when an applied proposal's effect is measured (spec section 11.3).
+type MeasureConfig struct {
+	Runs     int `yaml:"runs" env:"RUNS" default:"5" doc:"settled runs before and after an applied proposal its effect is measured over"`
+	MinItems int `yaml:"minItems" env:"MIN_ITEMS" default:"20" doc:"items each side needs for a verdict other than inconclusive"`
 }
 
 // RuntimeConfig is the runtime key (spec section 6.4).
@@ -352,6 +359,8 @@ func (e *Environment) Validate() error {
 	fraction("improve.distill.minCoverage", im.Distill.MinCoverage)
 	fraction("improve.distill.auditRate", im.Distill.AuditRate)
 	fraction("improve.filter.maxFalseDrop", im.Filter.MaxFalseDrop)
+	positive("improve.measure.runs", im.Measure.Runs)
+	positive("improve.measure.minItems", im.Measure.MinItems)
 	for model, price := range e.Prices {
 		check(price.InPerMtok >= 0 && price.OutPerMtok >= 0, "prices."+model, "must be non-negative numbers")
 	}
