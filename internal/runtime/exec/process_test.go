@@ -55,6 +55,24 @@ func TestDeliverKeyedOutputsAndMetrics(t *testing.T) {
 	}
 }
 
+// A retry keeps its delivery id and may reach the process that answered the first attempt: its metrics are its own, not
+// late ones of that attempt, or its cost would be lost.
+func TestDeliverRetryKeepsItsMetrics(t *testing.T) {
+	t.Parallel()
+	p := startFake(t, "cost", map[string]any{"costs": []any{0.25}, "fail": true})
+	for attempt := 1; attempt <= 2; attempt++ {
+		d := delivery("dl_1", `{}`)
+		d.Item.Attempt = attempt
+		res, err := p.Deliver(t.Context(), d)
+		if err != nil {
+			t.Fatalf("attempt %d: %v", attempt, err)
+		}
+		if got := protocol.CostUSD(res.Metrics); got != 0.25 || len(res.Metrics) != 2 {
+			t.Errorf("attempt %d: cost %v of %d metrics, want 0.25 of 2", attempt, got, len(res.Metrics))
+		}
+	}
+}
+
 func TestDeliverActionError(t *testing.T) {
 	t.Parallel()
 	for _, retryable := range []bool{true, false} {

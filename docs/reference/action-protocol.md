@@ -149,7 +149,8 @@ output that does not match is caught by the next step's input schema.
   as `value`. *Not checked.*
 - **R23** (action) MUST report a `cost_usd` metric before it ends the delivery. *Not checked.*
 - **R24** (engine) MUST ignore a metric of the delivery answered last that arrives before the next one is answered,
-  instead of treating it as a violation. *Not checked.*
+  instead of treating it as a violation. A new attempt of the same delivery, handed to the same process, starts afresh:
+  the metrics that follow its `item` are its own. *Not checked.*
 
 The engine records an attempt's metrics with the attempt and rolls them up per minute, labelled with the step; at most
 256 per attempt are kept, and a metric without a name is dropped. A name the engine's own metrics use (`items_out`,

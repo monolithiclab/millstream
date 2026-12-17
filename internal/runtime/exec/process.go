@@ -422,6 +422,9 @@ func (p *Process) Deliver(ctx context.Context, d Delivery) (Result, error) {
 	if err := p.drainIdle(ctx); err != nil {
 		return Result{}, err
 	}
+	if p.prev == id { // another attempt of that delivery: from here on its metrics are this attempt's
+		p.prev = ""
+	}
 	if err := clearDir(p.workdir); err != nil {
 		p.kill()
 		return Result{}, runtimeErr(ClassCrash, "clear workdir: %w", err)
