@@ -20,6 +20,7 @@ import (
 	"github.com/monolithiclab/millstream/internal/store"
 	"github.com/monolithiclab/millstream/internal/store/sqlite"
 	"github.com/monolithiclab/millstream/internal/store/sqlite/sqlitetest"
+	"github.com/monolithiclab/millstream/internal/testdir"
 )
 
 // seeded is a store holding the fixture's history (seedHistory), which tests only read, and historyHash its
@@ -60,6 +61,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	_ = st.Close()
 	_ = seeded.Close()
+	testdir.Remove()
 	os.Exit(code)
 }
 
@@ -106,7 +108,7 @@ func TestPrepareRefusals(t *testing.T) {
 			t.Errorf("%s: Prepare = %v, want %v", name, err, c.want)
 		}
 	}
-	if _, err := New(Options{Store: revisionOnly}).Prepare(Request{Pipeline: "bt", BaseRevision: fixtureHash,
+	if _, err := New(Options{PackageDir: testdir.Shared(t, "packages"), Store: revisionOnly}).Prepare(Request{Pipeline: "bt", BaseRevision: fixtureHash,
 		Patch: noBase}); err != nil {
 		t.Errorf("a patch stating no base: %v", err)
 	}
@@ -129,7 +131,7 @@ func TestRunRefusals(t *testing.T) {
 	lessons["lessons/unused-file.yaml"] = []byte("lessons: [x]\n")
 	nothing, _ := patch.Format(fixtureHash, files, lessons)
 	_, ok := edit(t, fixtureHash, files, "bonus: 0", "bonus: 1")
-	b := New(Options{Store: revisionOnly, Launchers: launchers()})
+	b := New(Options{PackageDir: testdir.Shared(t, "packages"), Store: revisionOnly, Launchers: launchers()})
 	for name, c := range map[string]struct {
 		req  Request
 		want error
@@ -155,7 +157,7 @@ func TestRunRefusals(t *testing.T) {
 		"does not build": {errors.New("undefined: x"), store.ErrInvalid},
 	} {
 		box := &refusingSandbox{err: c.err}
-		b := New(Options{Store: seeded, Launchers: launchers(), Sandbox: box})
+		b := New(Options{PackageDir: testdir.Shared(t, "packages"), Store: seeded, Launchers: launchers(), Sandbox: box})
 		_, err := b.Run(context.Background(), Request{Pipeline: "bt", BaseRevision: historyHash, Patch: execCode})
 		if !errors.Is(err, c.want) || len(box.dirs) != 1 || box.dirs[0] != "actions/crm/" {
 			t.Errorf("%s: Run = %v, want %v; sandboxed %q", name, err, c.want, box.dirs)

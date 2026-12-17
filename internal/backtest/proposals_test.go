@@ -11,6 +11,7 @@ import (
 	"github.com/monolithiclab/millstream/internal/patch"
 	"github.com/monolithiclab/millstream/internal/pipeline"
 	"github.com/monolithiclab/millstream/internal/proposals"
+	"github.com/monolithiclab/millstream/internal/testdir"
 )
 
 // TestHolds: the proposals' pass rule, after against before over the whole sample: 40 deliveries no review lies
@@ -77,7 +78,7 @@ func TestForProposals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := ForProposals(New(Options{Store: seeded, Launchers: launchers(), Timeout: time.Minute,
+	res, err := ForProposals(New(Options{PackageDir: testdir.Shared(t, "packages"), Store: seeded, Launchers: launchers(), Timeout: time.Minute,
 		Improve: pipeline.Improve{Backtest: pipeline.BacktestConfig{Sample: 1}}}), 0).Backtest(ctx, proposals.BacktestRequest{Pipeline: "bt",
 		BaseRevision: historyHash, Patch: string(harmless), Steps: []string{"score"}})
 	var rep Report
@@ -86,7 +87,7 @@ func TestForProposals(t *testing.T) {
 		t.Errorf("Backtest = %+v (%s), %v", res, res.Report, err)
 	}
 	_, data := edit(t, fixtureHash, files, "mode: score, bonus: 0", "mode: score, bonus: 15")
-	res, err = ForProposals(New(Options{Store: revisionOnly, Launchers: launchers()}), 0).Backtest(ctx,
+	res, err = ForProposals(New(Options{PackageDir: testdir.Shared(t, "packages"), Store: revisionOnly, Launchers: launchers()}), 0).Backtest(ctx,
 		proposals.BacktestRequest{Pipeline: "bt", BaseRevision: fixtureHash, Patch: string(data)})
 	rep = Report{}
 	if err != nil || !res.Passed || json.Unmarshal(res.Report, &rep) != nil || rep.Sampled != 0 || len(rep.Warnings) != 1 {

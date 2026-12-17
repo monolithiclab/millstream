@@ -56,6 +56,10 @@ type Options struct {
 	// WorkDir is where the scratch packages and artifacts go, removed after each backtest; empty means the system's
 	// temporary directory.
 	WorkDir string
+	// PackageDir is where the base and patched packages are written, one read-only directory per content hash, kept
+	// between backtests: one of a revision already there writes nothing. Empty means under the backtest's own
+	// work directory, removed with it.
+	PackageDir string
 	// Now is the clock of evidence expiry and of the budget's day; nil means time.Now.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -171,13 +175,9 @@ func (b *Backtester) Run(ctx context.Context, req Request) (*Report, error) {
 	}
 	rep := &Report{Pipeline: req.Pipeline, BaseRevision: req.BaseRevision, PatchHash: patch.Hash(req.Patch),
 		StartedAt: b.opts.Now().UTC()}
-	work, err := os.MkdirTemp(b.opts.WorkDir, "millstream-backtest-")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(work) }()
-
-	base, patched, err := b.packages(ctx, req, p, work)
+	// The work directory is made only once the backtest is accepted: a refusal touches no file system.
+	parent := cmp.Or(b.opts.WorkDir, os.TempDir())
+	base, patched, err := b.packages(ctx, req, p, parent)
 	if err != nil {
 		return nil, err
 	}
@@ -222,10 +222,16 @@ func (b *Backtester) Run(ctx context.Context, req Request) (*Report, error) {
 	}
 
 	// Written to disk only now, for the actions to run from: a refusal writes nothing.
-	if base, err = pipeline.Materialize(work, base.Files); err != nil {
+	work, err := os.MkdirTemp(b.opts.WorkDir, "millstream-backtest-")
+	if err != nil {
 		return nil, err
 	}
-	if patched, err = pipeline.Materialize(work, patched.Files); err != nil {
+	defer func() { _ = os.RemoveAll(work) }()
+	packages := cmp.Or(b.opts.PackageDir, work)
+	if base, err = pipeline.Materialize(packages, base.Files); err != nil {
+		return nil, err
+	}
+	if patched, err = pipeline.Materialize(packages, patched.Files); err != nil {
 		return nil, err
 	}
 	patchedLaunchers := b.opts.Launchers
@@ -325,8 +331,8 @@ func (b *Backtester) reserve() (limit float64, limited bool, release func(), err
 	}, nil
 }
 
-// packages returns the base revision's package and the patched one, in memory under work, the patched one checked.
-func (b *Backtester) packages(ctx context.Context, req Request, p *patch.Patch, work string) (*pipeline.Package,
+// packages returns the base revision's package and the patched one, in memory under parent, the patched one checked.
+func (b *Backtester) packages(ctx context.Context, req Request, p *patch.Patch, parent string) (*pipeline.Package,
 	*pipeline.Package, error,
 ) {
 	revs, err := b.opts.Store.Revisions(ctx, req.Pipeline)
@@ -350,11 +356,11 @@ func (b *Backtester) packages(ctx context.Context, req Request, p *patch.Patch, 
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", err, store.ErrInvalid)
 	}
-	base, err := pipeline.FromFiles(work, files)
+	base, err := pipeline.FromFiles(parent, files)
 	if err != nil {
 		return nil, nil, err
 	}
-	patched, err := pipeline.FromFiles(work, patchedFiles)
+	patched, err := pipeline.FromFiles(parent, patchedFiles)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the patched package: %w: %w", err, store.ErrInvalid)
 	}
