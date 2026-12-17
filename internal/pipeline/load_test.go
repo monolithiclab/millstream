@@ -171,6 +171,30 @@ func TestActionDigest(t *testing.T) {
 	}
 }
 
+// TestWithoutBinaries: a package without its compiled files' contents keeps its digests and every path, leaves the
+// original whole, and is refused by EncodeBundle, which would lose them.
+func TestWithoutBinaries(t *testing.T) {
+	t.Parallel()
+	const bin, manifest = "actions/score/bin/linux-arm64/score", "actions/score/action.yaml"
+	pkg := &Package{Files: map[string][]byte{bin: []byte("ELF"), manifest: []byte("a"), "actions/bin/x": []byte("b")}}
+	digest, source := pkg.ActionDigest("actions/score"), pkg.SourceHash()
+	slim := pkg.WithoutBinaries()
+	if data, ok := slim.Files[bin]; !ok || data != nil || string(slim.Files[manifest]) != "a" ||
+		string(slim.Files["actions/bin/x"]) != "b" {
+		t.Errorf("files = %q", slim.Files)
+	}
+	if again := slim.WithoutBinaries(); slim.ActionDigest("actions/score") != digest ||
+		again.ActionDigest("actions/score") != digest || slim.SourceHash() != source {
+		t.Error("the digests changed")
+	}
+	if _, err := EncodeBundle(slim.Files); err == nil {
+		t.Error("EncodeBundle took a package without its binaries")
+	}
+	if string(pkg.Files[bin]) != "ELF" {
+		t.Error("the original lost its binary")
+	}
+}
+
 // memPackage builds a package from files (slash paths) in memory: the tests of what follows the reading need no
 // directory.
 func memPackage(t *testing.T, files ...[2]string) *Package {

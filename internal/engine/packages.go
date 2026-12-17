@@ -168,6 +168,7 @@ func (e *Engine) pkg(ctx context.Context, hash string) (*pipeline.Package, error
 	if p.Hash != hash {
 		return nil, fmt.Errorf("package %s: its files hash to %s", hash, p.Hash)
 	}
+	p = p.WithoutBinaries()
 	e.mu.Lock()
 	e.packages[hash] = p
 	e.mu.Unlock()

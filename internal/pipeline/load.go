@@ -39,6 +39,8 @@ type Package struct {
 	Files map[string][]byte
 	// PipelineFile is the key of the pipeline file in Files.
 	PipelineFile string
+	// digests are the ActionDigest of the directories whose compiled files WithoutBinaries dropped.
+	digests map[string]string
 }
 
 // Load reads the package at path. A directory is a package; a path to a single file is a package of that one
@@ -164,6 +166,9 @@ func readRoot(root *os.Root, prefix string, files map[string][]byte) error {
 // "sha256:" and the SHA-256 over path NUL content NUL of each of its files, in path order. It identifies what an
 // action process runs (its reuse key) and which version of an action an eval scored.
 func (p *Package) ActionDigest(dir string) string {
+	if d, ok := p.digests[dir]; ok {
+		return d
+	}
 	files := map[string][]byte{}
 	for path, data := range p.Files {
 		if strings.HasPrefix(path, dir+"/") {
@@ -179,11 +184,39 @@ func (p *Package) ActionDigest(dir string) string {
 func (p *Package) SourceHash() string {
 	files := map[string][]byte{}
 	for path, data := range p.Files {
-		if parts := strings.SplitN(path, "/", 4); len(parts) < 4 || parts[0] != "actions" || parts[2] != "bin" {
+		if compiledIn(path) == "" {
 			files[path] = data
 		}
 	}
 	return hashFiles(files)
+}
+
+// compiledIn returns the directory, actions/<name>, of the action the file at path is compiled for (a file under its
+// bin/), empty when path is not a compiled file.
+func compiledIn(path string) string {
+	if parts := strings.SplitN(path, "/", 4); len(parts) == 4 && parts[0] == "actions" && parts[2] == "bin" {
+		return parts[0] + "/" + parts[1]
+	}
+	return ""
+}
+
+// WithoutBinaries returns the package with the contents of its compiled files dropped (their paths stay in Files, with
+// a nil content), for a cache that lives as long as its process: an action runs from Dir, so after the digests, kept,
+// nothing reads those contents, which are most of a package. EncodeBundle refuses the result.
+func (p *Package) WithoutBinaries() *Package {
+	out := *p
+	out.Files, out.digests = maps.Clone(p.Files), map[string]string{}
+	for path := range p.Files {
+		dir := compiledIn(path)
+		if dir == "" {
+			continue
+		}
+		if _, ok := out.digests[dir]; !ok {
+			out.digests[dir] = p.ActionDigest(dir)
+		}
+		out.Files[path] = nil
+	}
+	return &out
 }
 
 // hashFiles is SHA-256 over path NUL content NUL for each file, in path order.

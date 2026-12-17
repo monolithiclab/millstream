@@ -68,6 +68,7 @@ func (c *packages) get(hash string, fetch func() ([]byte, error)) (*pipeline.Pac
 	if p.Hash != hash {
 		return nil, fmt.Errorf("package %s: its files hash to %s", hash, p.Hash)
 	}
+	p = p.WithoutBinaries()
 	c.mu.Lock()
 	c.byHash[hash] = p
 	c.mu.Unlock()

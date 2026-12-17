@@ -29,8 +29,16 @@ func DecodeBundle(bundle []byte) (map[string][]byte, error) {
 	return files, nil
 }
 
-// EncodeBundle is the bundle of a package's files, which DecodeBundle reads.
-func EncodeBundle(files map[string][]byte) ([]byte, error) { return json.Marshal(files) }
+// EncodeBundle is the bundle of a package's files, which DecodeBundle reads. It refuses files whose content
+// WithoutBinaries dropped.
+func EncodeBundle(files map[string][]byte) ([]byte, error) {
+	for p, data := range files {
+		if data == nil {
+			return nil, fmt.Errorf("encode bundle: the content of %s is not loaded", p)
+		}
+	}
+	return json.Marshal(files)
+}
 
 // Materialize writes a package's files under parent/<hash>, read-only, unless they are there already, and returns
 // the package of that directory: what an action process runs from.

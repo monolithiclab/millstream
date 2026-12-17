@@ -319,7 +319,7 @@ func (e *Engine) apply(ctx context.Context, pkg *pipeline.Package, opts ApplyOpt
 		return fail(err)
 	}
 	e.mu.Lock()
-	e.packages[pkg.Hash] = pkg
+	e.packages[pkg.Hash] = pkg.WithoutBinaries()
 	e.mu.Unlock()
 	e.log.Info("revision applied", "pipeline", name, "revision", int64(id), "packageHash", pkg.Hash)
 	// Stored after the revision: an apply interrupted in between leaves the trigger without a token, answering every
