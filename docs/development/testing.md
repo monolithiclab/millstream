@@ -52,6 +52,11 @@ target makes room before it closes.
   only reads are committed under `testdata`: the CLI's shared packages are those directories themselves, never
   copies. The store images `internal/store/sqlite/template.db` and `internal/insights/testdata/history.db` are rebuilt
   with `-update` after a schema change.
+- File-system work is the cost: a syscall here is about 0.1 ms and a mkdir 0.5 ms. A test never makes a directory it
+  does not need: `testdir.Shared` names one package directory per binary (packages are content-addressed under
+  `dir/<hash>`, so a second test finds them in place), `testdir.Fresh` a path a store creates on its first write, and
+  a flag that kong would resolve with `os.Getwd` on every parse (`type:"path"` with a default) is resolved in `Run`
+  instead (`TestNoPathDefaults`).
 - What a process does once is done in `TestMain`, outside the budget: SQLite's start and the template's load, the
   common units' first statements, the CEL environments, the JSON Schema compiler, the shared seeded stores.
   `sqlitetest.Warm` serves the packages that open Memory stores; a package's own fixtures sit beside it.

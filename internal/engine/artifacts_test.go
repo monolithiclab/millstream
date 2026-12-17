@@ -17,7 +17,7 @@ func TestArtifactCalls(t *testing.T) {
 	if _, err := none.e.PutArtifact(t.Context(), store.LeaseRef{Pipeline: "listings"}, "a.txt", strings.NewReader("x")); !errors.Is(err, errNoArtifactStore) {
 		t.Fatalf("PutArtifact without a store: %v", err)
 	}
-	v := newEnv(t, Options{Artifacts: artifacts.New(testdir.New(t))})
+	v := newEnv(t, Options{Artifacts: artifacts.New(testdir.Fresh(t))})
 	ref, err := v.e.PutArtifact(t.Context(), store.LeaseRef{Pipeline: "listings"}, "a.txt", strings.NewReader("report"))
 	if err != nil {
 		t.Fatal(err)

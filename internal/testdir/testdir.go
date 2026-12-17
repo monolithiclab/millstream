@@ -6,7 +6,9 @@ package testdir
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -29,6 +31,15 @@ func New(t testing.TB) string {
 	}
 	return dir
 }
+
+// Fresh returns the path of a directory no other test uses, not created yet: for code that makes its directory when
+// it first writes (an artifact store), where New's mkdir is work the test does not need.
+func Fresh(t testing.TB) string {
+	t.Helper()
+	return filepath.Join(Shared(t, "fresh"), strconv.FormatUint(fresh.Add(1), 10))
+}
+
+var fresh atomic.Uint64
 
 // Remove removes the root and every directory New made; TestMain calls it once the tests ended.
 func Remove() {

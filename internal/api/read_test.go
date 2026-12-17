@@ -314,7 +314,7 @@ func TestArtifacts(t *testing.T) {
 		wantError(t, do(t, tt.h, request{target: tt.target}), tt.status, tt.code)
 	}
 	// An artifact the item names whose content is gone from the store.
-	gone := must(New(Options{Store: f.st, Artifacts: artifacts.New(testdir.New(t))}))
+	gone := must(New(Options{Store: f.st, Artifacts: artifacts.New(testdir.Fresh(t))}))
 	wantError(t, do(t, gone, request{target: photo}), http.StatusNotFound, codeNotFound)
 }
 

@@ -37,7 +37,7 @@ steps:
 // consumer.
 func TestImports(t *testing.T) {
 	env := map[string]string{}
-	v := newEnv(t, Options{Artifacts: artifacts.New(testdir.New(t)), Env: func(k string) (string, bool) {
+	v := newEnv(t, Options{Artifacts: artifacts.New(testdir.Fresh(t)), Env: func(k string) (string, bool) {
 		val, ok := env[k]
 		return val, ok
 	}})
