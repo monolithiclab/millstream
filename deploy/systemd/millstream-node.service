@@ -33,6 +33,8 @@ DynamicUser=yes
 StateDirectory=millstream-node
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/millstream-node
+# Where cosign caches Sigstore's trust root, for signed registry actions: there is no writable home.
+Environment=TUF_ROOT=/var/lib/millstream-node/sigstore
 UMask=0077
 
 # Hardening, as the engine's: exec actions spawn processes (fork and exec are in @system-service), and JIT runtimes

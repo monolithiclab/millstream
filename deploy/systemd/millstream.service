@@ -28,6 +28,8 @@ DynamicUser=yes
 StateDirectory=millstream
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/millstream
+# Where cosign caches Sigstore's trust root, for signed registry actions: there is no writable home.
+Environment=TUF_ROOT=/var/lib/millstream/sigstore
 UMask=0077
 
 # Hardening. The embedded node (node.embedded, the default) runs exec actions as children of this process, under

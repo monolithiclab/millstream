@@ -86,8 +86,8 @@ type Action struct {
 	Network bool
 	// Unpinned is true when the lock file does not pin this container action: it runs the image found now.
 	Unpinned bool
-	// Signature is the signature a registry action's image must carry to run, from the environment file; nil when
-	// its namespace names no signer, and for every other action.
+	// Signature is the signature a container action's image must carry to run, when the environment file names a
+	// signer for its repository (signatureOf); nil otherwise.
 	Signature *Signature
 	// Agent is an agent action's runtime.agent, nil for other kinds.
 	Agent *AgentRuntime
@@ -137,6 +137,9 @@ type Resolver struct {
 	Registry ActionResolver
 	// Images inspects local container images; nil reports container actions as unavailable.
 	Images Images
+	// Registries are the environment file's: the repositories registry references resolve in, and the signers of
+	// the images under them.
+	Registries map[string]RegistryConfig
 	// IgnoreLock resolves container images without comparing them to the lock file: millstream lock writes it.
 	IgnoreLock bool
 }

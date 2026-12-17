@@ -278,11 +278,14 @@ func (e *Engine) limitSources(ctx context.Context) (sources, error) {
 		for name, step := range rev.p.Steps {
 			ref := store.StepRef{Pipeline: rev.p.Name, Step: name}
 			ra := e.action(rev, step.Action)
+			actions := []*resolvedAction{ra}
 			if ra.err == nil && ra.a.Kind == pipeline.KindAgent {
 				src.reserve[store.AgentStep{StepRef: ref, Revision: rev.id}] = ra.a.Agent.MaxCostUSD
 			}
 			if step.Fallback != nil {
-				if fa := e.action(rev, step.Fallback.Action); fa.err == nil && fa.a.Kind == pipeline.KindAgent {
+				fa := e.action(rev, step.Fallback.Action)
+				actions = append(actions, fa)
+				if fa.err == nil && fa.a.Kind == pipeline.KindAgent {
 					src.reserve[store.AgentStep{StepRef: ref, Revision: rev.id, Fallback: true}] = fa.a.Agent.MaxCostUSD
 				}
 			}
@@ -290,7 +293,7 @@ func (e *Engine) limitSources(ctx context.Context) (sources, error) {
 			if _, ok := src.steps[ref]; !ok {
 				src.builtin[ref] = isBuiltin
 				src.steps[ref] = step
-				src.placement[ref] = stepPlacement(rev.p, step, ra)
+				src.placement[ref] = stepPlacement(rev.p, step, actions...)
 			} else {
 				src.builtin[ref] = src.builtin[ref] && isBuiltin
 			}

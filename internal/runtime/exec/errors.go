@@ -19,7 +19,7 @@ const (
 	// store. The process is kept.
 	ClassArtifact = "artifact"
 	// ClassSignature: the action's image is not verified as signed by the identity its registry names (spec section
-	// 15.5), permanent unless the verification timed out. No process was started.
+	// 15.5), permanent when trying again cannot help. No process was started.
 	ClassSignature = "signature"
 )
 

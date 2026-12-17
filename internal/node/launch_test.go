@@ -264,14 +264,15 @@ func TestRuntimesAndPlacement(t *testing.T) {
 		}
 	}
 
-	gpu := Placement{Runtime: "exec", Labels: map[string]string{"zone": "eu", "gpu": "true"}}
+	gpu := Placement{Runtimes: []string{"exec"}, Labels: map[string]string{"zone": "eu", "gpu": "true"}}
 	for _, tt := range []struct {
 		p    Placement
 		want string
 	}{
 		{Placement{}, "any runtime"},
-		{Placement{Runtime: "exec"}, "runtime exec"},
+		{Placement{Runtimes: []string{"exec"}}, "runtime exec"},
 		{Placement{Labels: map[string]string{"gpu": "true"}}, "labels gpu=true"},
+		{Placement{Runtimes: []string{"agent:api", "exec"}}, "runtime agent:api and exec"},
 		{gpu, "runtime exec, labels gpu=true,zone=eu"},
 	} {
 		if got := tt.p.String(); got != tt.want {
@@ -288,6 +289,7 @@ func TestRuntimesAndPlacement(t *testing.T) {
 		{gpu, []string{"container", "exec"}, map[string]string{"gpu": "true", "zone": "eu", "extra": "x"}, true},
 		{gpu, []string{"container"}, map[string]string{"gpu": "true", "zone": "eu"}, false},
 		{gpu, []string{"exec"}, map[string]string{"gpu": "true"}, false},
+		{Placement{Runtimes: []string{"agent:api", "exec"}}, []string{"exec"}, nil, false},
 		{gpu, []string{"exec"}, map[string]string{"gpu": "false", "zone": "eu"}, false},
 	} {
 		if got := tt.p.Matches(tt.runtimes, tt.labels); got != tt.want {

@@ -287,6 +287,17 @@ func TestSignedActionPlacement(t *testing.T) {
 		t.Fatalf("the node's process %+v, %v", spec, err)
 	}
 
+	// A fallback counts: a step whose fallback must be signed is not the older node's either.
+	v.apply(newPackage(t, manualPipeline("f", "  s: { action: ./actions/a, in: trigger.adhoc, "+
+		"fallback: { action: ./actions/signed } }\n"), "a"))
+	v.fire("f", "adhoc", "k")
+	if as, err := v.e.Pull(v.ctx, "old", 4); err != nil || len(as) != 0 {
+		t.Fatalf("the older node leased %d with a signed fallback, %v", len(as), err)
+	}
+	if as, err := v.e.Pull(v.ctx, "new", 4); err != nil || len(as) != 1 {
+		t.Fatalf("the newer node leased %d with a signed fallback, %v", len(as), err)
+	}
+
 	id := v.fire("p", "adhoc", "k2")
 	v.apply(newPackage(t, manualPipeline("p", "  s: { action: ./actions/a, in: trigger.adhoc, concurrency: 2 }\n"), "a"))
 	if as, err := v.e.Pull(v.ctx, "old", 4); err != nil || len(as) != 0 {

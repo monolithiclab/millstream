@@ -29,6 +29,13 @@ const (
 	cosignWait    = 2 * time.Second
 )
 
+// cosign's exit statuses that say the registry answered and the signature is not there (10) or not the one wanted
+// (12). It exits 1 for everything else, an unreachable registry and a failed check alike.
+const (
+	exitNoSignature = 10
+	exitNoMatch     = 12
+)
+
 // pinnedImage is an image a signature can name: a repository and the digest the registry knows the image by. It never
 // starts with a dash, which cosign would take for a flag.
 var pinnedImage = regexp.MustCompile(`^[a-z0-9][^\s@]*@sha256:[0-9a-f]{64}$`)
@@ -38,6 +45,8 @@ var pinnedImage = regexp.MustCompile(`^[a-z0-9][^\s@]*@sha256:[0-9a-f]{64}$`)
 type Cosign struct {
 	env func(string) (string, bool)
 	cli runner // nil runs cosign as a process; tests set a fake
+	// wait is cosignWait, shorter or longer in tests.
+	wait time.Duration
 
 	mu    sync.Mutex
 	calls map[signedImage]*verification // under way, or succeeded
@@ -60,7 +69,7 @@ type verification struct {
 // NewCosign returns a verifier running the cosign found on the PATH env resolves, looked up again by each
 // verification, so that installing it needs no restart.
 func NewCosign(env func(string) (string, bool)) *Cosign {
-	return &Cosign{env: env, calls: map[signedImage]*verification{}}
+	return &Cosign{env: env, wait: cosignWait, calls: map[signedImage]*verification{}}
 }
 
 // FindCosign returns the path of the machine's cosign; ok is false when it is not installed.
@@ -70,8 +79,8 @@ func FindCosign(env func(string) (string, bool)) (bin string, ok bool) {
 }
 
 // Verify checks that image, a pinned reference, carries the signature sig. Its error is a RuntimeError of class
-// signature, permanent unless the verification timed out: cosign's exit status and output do not tell an unreachable
-// registry from a signature it could not check.
+// signature, permanent when trying again cannot help: no cosign, no digest to check, or cosign saying that the
+// signature is missing or another's. Any other failure may be an outage, and is not.
 func (c *Cosign) Verify(ctx context.Context, image string, sig pipeline.Signature) error {
 	key := signedImage{image, sig}
 	for {
@@ -126,21 +135,32 @@ func (c *Cosign) verify(ctx context.Context, image string, sig pipeline.Signatur
 	// #nosec G204 -- the operator's cosign with arguments we build
 	cmd := osexec.CommandContext(ctx, bin, "verify", "--certificate-identity-regexp=^(?:"+sig.Identity+")$",
 		"--certificate-oidc-issuer="+sig.Issuer, image)
-	cmd.Env, cmd.WaitDelay = envOf(c.env, cosignEnv), cosignWait
+	cmd.Env, cmd.WaitDelay = envOf(c.env, cosignEnv), c.wait
+	// In a group of its own, a signal to the node's (Ctrl-C, a service stopping) lets the delivery drain.
+	exec.SetProcessGroup(cmd)
+	cmd.Cancel = func() error {
+		exec.KillProcessGroup(cmd.Process)
+		return nil
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	err := run(c.cli, cmd)
 	switch {
-	case err == nil:
-		return nil
+	case err == nil, ctx.Err() == nil && errors.Is(err, osexec.ErrWaitDelay) && cmd.ProcessState.Success():
+		return nil // in the second case a child outlives it (a credential helper's daemon), holding its output
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return signatureErr(false, "cosign did not verify %s within %s", image, cosignTimeout)
 	case ctx.Err() != nil:
 		return signatureErr(false, "%w", ctx.Err())
 	}
+	exit, _ := errors.AsType[interface {
+		error
+		ExitCode() int // -1 when a signal ended it
+	}](err)
+	refused := exit != nil && (exit.ExitCode() == exitNoSignature || exit.ExitCode() == exitNoMatch)
 	// cosign prints its error twice.
 	msg, _, _ := strings.Cut(stderr.String(), "\nerror during command execution:")
-	return signatureErr(true, "cosign did not verify %s as signed by %s (%s): %w: %s", image, sig.Identity, sig.Issuer,
+	return signatureErr(refused, "cosign did not verify %s as signed by %s (%s): %w: %s", image, sig.Identity, sig.Issuer,
 		err, strings.TrimSpace(msg))
 }
 

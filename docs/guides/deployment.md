@@ -244,6 +244,9 @@ and the same Postgres. A node host installs the binary,
   `systemd-analyze security` exposure at 2.0 or under (1.5 and 1.7 today).
 - **Exec actions** run with the node's privileges, as its children: trusted code only (spec section 15.3). The node
   unit passes `--allow-exec`; remove it on a node that should only run containers.
+- **Signed registry actions** need `cosign` in `/usr/local/bin` beside Docker access. Both units point `TUF_ROOT` at
+  their state directory, since the transient user has no writable home. For a private registry, put a `config.json` in
+  a directory that user can read and name it in the environment file, `DOCKER_CONFIG=/var/lib/millstream/docker`.
 - **Docker access** is opt-in, because the socket is root by another name: `systemctl edit millstream-node` and add
   `SupplementaryGroups=docker` under `[Service]`. The engine unit's embedded node needs the same for container
   actions and sandboxed agents.
@@ -301,8 +304,8 @@ A second `millstream serve` on the same Postgres database, with the same configu
 - **Supply chain.** Base images are pinned by digest (`make lint-pins` checks every `FROM`), the release build runs
   `go mod verify`, each archive has an SBOM, and checksums and images are signed with cosign (spec section 15.5).
 
-- **Signed registry actions.** A registry namespace that names its signer runs only the images that identity signed
-  with cosign, keyless, whichever node runs them:
+- **Signed registry actions.** A registry that names its signer runs only the images that identity signed with cosign,
+  keyless, whichever node runs them:
 
   ```yaml
   registries:
@@ -313,20 +316,30 @@ A second `millstream serve` on the same Postgres database, with the same configu
   ```
 
   This accepts what the `release.yml` workflow of `acme/actions` signed from a version tag. `identity` is a regular
-  expression and must start with `^` and end with `$`; quote it, and escape its dots. The workflow needs the
-  `id-token: write` permission, the `sigstore/cosign-installer` action, and after pushing the image:
+  expression and must start with `^` and end with `$`; quote it, and escape its dots. The policy covers every image
+  under `repository`, also when a local container action or another namespace names it; with nested prefixes the longest
+  one that names a signer wins.
+
+  The workflow needs the `id-token: write` permission, the `sigstore/cosign-installer` action, and after pushing the
+  image:
 
   ```sh
   cosign sign --yes ghcr.io/acme/actions/score@sha256:…
   ```
 
   Install `cosign` on every machine that runs these actions: the engine's host when its node is embedded, the remote
-  nodes, and wherever `millstream test pipeline` or `backtest` runs. It reads the registry with the credentials in
-  `$HOME/.docker/config.json` (or `DOCKER_CONFIG`) and caches Sigstore's trust root under `$HOME/.sigstore` (or
-  `TUF_ROOT`), which a service account must be able to write; it gets the proxy variables, but no `COSIGN_*` one. A
-  node without it, an image never pushed, or a signature by anyone else fails the delivery with class `signature`, and
-  so does a registry cosign cannot reach: replay the dead letters once it answers. An image is verified once in the life
-  of a process, so a changed policy takes effect when the engine restarts.
+  nodes, and wherever `millstream test pipeline` or `backtest` runs. Millstream's own image ships neither Docker nor
+  cosign, so its nodes, Compose's included, run no container action; an image derived from it to do so sets `TUF_ROOT`
+  to a writable path, such as `/tmp/sigstore`. Two things about cosign's environment:
+
+  - Registry credentials come from files, `$HOME/.docker/config.json` or the directory `DOCKER_CONFIG` names, never
+    from environment variables such as `AWS_*`, which it does not receive.
+  - It caches Sigstore's trust root under `$HOME/.sigstore`, or `TUF_ROOT`, which must be writable. It gets the proxy
+    variables, and no `COSIGN_*` one, since some weaken the verification.
+
+  A missing cosign, an image never pushed, a missing signature or one by anyone else fails the delivery at once with
+  class `signature`. Any other failure, such as an unreachable registry, is retried as the step's `retry` says. An
+  image is verified once in the life of a process, and a changed policy takes effect when the engine restarts.
 
 ## Retention and purge
 
@@ -457,7 +470,10 @@ refuses a migrated database, so keep the dump until you are sure of the upgrade:
    and `systemctl restart millstream` on its host), then the active engine: the standby takes over while it
    restarts.
 3. Upgrade the nodes; each drains on SIGTERM and rejoins. Until a node is upgraded, the stock actions
-   (`millstream/...`) it runs are its own binary's version, though deliveries record the engine's, and it is given no
-   registry action that must be signed: with no upgraded node, those steps are listed as unschedulable.
+   (`millstream/...`) it runs are its own binary's version, though deliveries record the engine's, and it takes no
+   step whose action or fallback must be signed: with no upgraded node, those steps are listed as unschedulable. Upgrade
+   every node before naming a signer (`registries.<name>.identity`): deliveries of runs opened on an older revision are
+   placed by the active one, so an older node may lease one that must be signed. It never runs it, but each time costs
+   the delivery an attempt.
 
 Pin images by digest in `.env` (`ghcr.io/monolithiclab/millstream@sha256:…`), so an upgrade is a reviewed change.

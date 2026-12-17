@@ -17,7 +17,7 @@ import (
 // memory only, and the remote nodes that registered with it, each recorded in the store too (store.RegisterNode), so
 // that a revocation outlives the engine and every engine lists them. A remote node registers again with the engine
 // that takes a deployment over. Placement: a registered node leases only the deliveries of the steps whose
-// placement it matches (node.Placement: the runtime the step's action needs and the step's labels); a delivery no
+// placement it matches (node.Placement: the runtimes the step's actions need and the step's labels); a delivery no
 // registered node matches is unschedulable (Unschedulable). A node registered with AnyPlacement (run's embedded node,
 // a laptop's only node) takes every delivery, and so does a puller that never registered (tests driving Pull), which
 // is recorded so the first time it pulls.
@@ -202,17 +202,21 @@ func (e *Engine) leasable(owner string) (ok bool, n *nodeEntry) {
 	return true, n
 }
 
-// stepPlacement is where a step's deliveries may go: the runtime its action needs (none for an action that does not
-// resolve, which fails at dispatch), and the step's labels, else its pipeline's. A builtin step goes to no node: the
+// stepPlacement is where a step's deliveries may go: the runtimes its actions need, the step's and its
+// fallback's (none for one that does not resolve, which fails at dispatch), and the step's labels, else its pipeline's. A builtin step goes to no node: the
 // engine runs it whatever its labels (RunBuiltins), and Unschedulable never counts it.
-func stepPlacement(p *pipeline.Pipeline, step pipeline.Step, ra *resolvedAction) node.Placement {
+func stepPlacement(p *pipeline.Pipeline, step pipeline.Step, actions ...*resolvedAction) node.Placement {
 	pl := node.Placement{Labels: p.Placement.Labels}
 	if step.Placement != nil {
 		pl.Labels = step.Placement.Labels
 	}
-	if ra.err == nil {
-		pl.Runtime = node.RuntimeOf(ra.a)
+	for _, ra := range actions {
+		if ra.err == nil && !ra.a.Builtin {
+			pl.Runtimes = append(pl.Runtimes, node.RuntimeOf(ra.a))
+		}
 	}
+	slices.Sort(pl.Runtimes)
+	pl.Runtimes = slices.Compact(pl.Runtimes)
 	return pl
 }
 

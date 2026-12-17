@@ -74,8 +74,9 @@ func containerPackage(lock string) *Package {
 }
 
 func testResolver(ignoreLock bool) Resolver {
-	r := Resolver{Images: testImages, IgnoreLock: ignoreLock}
-	r.Registry = Registry{Namespaces: map[string]RegistryConfig{"lab": {Repository: "ghcr.io/lab/actions"}}, Resolver: r}
+	r := Resolver{Images: testImages, IgnoreLock: ignoreLock,
+		Registries: map[string]RegistryConfig{"lab": {Repository: "ghcr.io/lab/actions"}}}
+	r.Registry = Registry{Resolver: r}
 	return r
 }
 
@@ -166,9 +167,9 @@ func TestResolveRegistry(t *testing.T) {
 // cannot verify it, as a step's action and as a fallback.
 func TestRegistrySignature(t *testing.T) {
 	t.Parallel()
-	r := Resolver{Images: testImages}
-	r.Registry = Registry{Resolver: r, Namespaces: map[string]RegistryConfig{
+	r := Resolver{Images: testImages, Registries: map[string]RegistryConfig{
 		"lab": {Repository: "ghcr.io/lab/actions", Identity: "^me$", Issuer: "https://i"}}}
+	r.Registry = Registry{Resolver: r}
 	a, err := r.Resolve(containerPackage(""), "lab/score@1")
 	if err != nil || a.Signature == nil || *a.Signature != (Signature{Identity: "^me$", Issuer: "https://i"}) {
 		t.Fatalf("action %+v, %v", a, err)
@@ -188,6 +189,49 @@ func TestRegistrySignature(t *testing.T) {
 		if want := map[bool]int{true: 2}[noCosign]; warned != want {
 			t.Errorf("cosign missing %v: %d warnings, want %d", noCosign, warned, want)
 		}
+	}
+}
+
+// TestSignatureByRepository: a signer covers every image under its repository, however it is named, up to a path
+// boundary; the longest prefix wins.
+func TestSignatureByRepository(t *testing.T) {
+	t.Parallel()
+	signedBy := func(repo, id string) RegistryConfig {
+		return RegistryConfig{Repository: repo, Identity: "^" + id + "$", Issuer: "https://i"}
+	}
+	r := Resolver{Images: testImages, Registries: map[string]RegistryConfig{
+		"acme": signedBy("ghcr.io/acme/actions/", "acme"), "inner": signedBy("ghcr.io/acme/actions/inner", "inner"),
+		"same": {Repository: "ghcr.io/acme/actions"}, "open": {Repository: "ghcr.io/acme/actions/inner/open"},
+		"hub": signedBy("acme", "hub"), "official": signedBy("docker.io/library", "official"),
+		"gh": signedBy("ghcr.io/library", "gh")}}
+	for image, want := range map[string]string{
+		"ghcr.io/acme/actions/score:1.0.0":        "acme",
+		"GHCR.io:443/acme/actions/score":          "acme",
+		"ghcr.io/acme/actions-x/score:1.0.0":      "",
+		"ghcr.io/acme/other:1":                    "",
+		"ghcr.io/acme/actions/inner/score:1":      "inner",
+		"ghcr.io/acme/actions/inner/open/score:1": "inner",
+		"ghcr.io/acme/actions/innermost/score:1":  "acme",
+		"acme/score:1":                            "hub",
+		"index.docker.io/acme/score@" + digest2:   "hub",
+		"alpine:3":                                "official",
+		"ghcr.io/library/score:1":                 "gh",
+		"localhost:5000/acme/score":               "",
+	} {
+		got := ""
+		if s := r.signatureOf(image, idReport); s != nil {
+			got = strings.Trim(s.Identity, "^$")
+		}
+		if got != want {
+			t.Errorf("%s is signed by %q, want %q", image, got, want)
+		}
+	}
+	// A local container action, by its image's name or by the repository of its pin.
+	r.Registries = map[string]RegistryConfig{"acme": signedBy("mirror.example", "acme")}
+	r.Images = fakeImages{images: map[string]Image{
+		"report:dev": {ID: idReport, RepoDigests: []string{"mirror.example/score@" + digest2}}}}
+	if a, err := r.Resolve(containerPackage(""), "./actions/report"); err != nil || a.Signature == nil {
+		t.Fatalf("a retagged image: %+v, %v", a, err)
 	}
 }
 
@@ -223,7 +267,8 @@ func TestResolveRegistryErrors(t *testing.T) {
 		t.Fatalf("without a container runtime: %v", err)
 	}
 	broken := testResolver(false)
-	broken.Registry = Registry{Namespaces: map[string]RegistryConfig{"lab": {Repository: "broken"}}, Resolver: broken}
+	broken.Registries = map[string]RegistryConfig{"lab": {Repository: "broken"}}
+	broken.Registry = Registry{Resolver: broken}
 	if _, err := broken.Resolve(containerPackage(""), "lab/x@1"); err == nil || !strings.Contains(err.Error(), "daemon down") {
 		t.Fatalf("tags failing: %v", err)
 	}

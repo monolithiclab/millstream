@@ -41,7 +41,7 @@ type Environment struct {
 	TLS        TLSConfig                          `yaml:"tls" env:"TLS"`
 	Metrics    MetricsConfig                      `yaml:"metrics" env:"METRICS"`
 	Node       NodeConfig                         `yaml:"node" env:"NODE"`
-	Registries map[string]RegistryConfig          `yaml:"registries" env:"REGISTRIES" example:"{ lab: ghcr.io/monolithiclab/millstream-actions }" doc:"registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions }, or to { repository: <prefix>, identity: <regexp>, issuer: <url> } to run only actions cosign verifies were signed by that identity (spec section 15.5)"`
+	Registries map[string]RegistryConfig          `yaml:"registries" env:"REGISTRIES" example:"{ lab: ghcr.io/monolithiclab/millstream-actions }" doc:"registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions }, or to { repository: <prefix>, identity: <regexp>, issuer: <url> } to run only images under that prefix cosign verifies were signed by that identity (spec section 15.5)"`
 	Secrets    map[string]map[string]SecretSource `yaml:"secrets" env:"SECRETS" example:"{ my-pipeline: { apiKey: { env: MY_API_KEY } } }" doc:"per pipeline, each secret's source ({ env } or { file }); unset: secrets read MILLSTREAM_SECRET_<NAME>"`
 	Retention  Retention                          `yaml:"retention" env:"RETENTION"`
 	Lessons    LessonsConfig                      `yaml:"lessons" env:"LESSONS"`
@@ -334,6 +334,11 @@ func (e *Environment) Validate() error {
 		check(ns != StockNamespace, "registries."+ns, "the namespace is reserved for the stock actions built into "+
 			"the binary")
 		reg.validate("registries."+ns, check)
+		for other, o := range e.Registries {
+			check(other <= ns || reg.signature() == nil || o.signature() == nil ||
+				canonicalRepository(reg.Repository) != canonicalRepository(o.Repository) || *reg.signature() == *o.signature(),
+				"registries."+other, "names another signer than registries.%s for the same repository", ns)
+		}
 	}
 	for p, sources := range e.Secrets {
 		for name, s := range sources {
@@ -549,8 +554,8 @@ type RegistryConfig struct {
 	Repository string `yaml:"repository" required:"true"`
 	// Identity is the regular expression the signing certificate's whole identity matches, and Issuer the OIDC
 	// issuer that vouched for it: both set, or neither (no verification).
-	Identity string `yaml:"identity"`
-	Issuer   string `yaml:"issuer"`
+	Identity string `yaml:"identity" filled:"true"`
+	Issuer   string `yaml:"issuer" filled:"true"`
 }
 
 // signature is the signature the registry's actions must carry; nil when it names no signer.

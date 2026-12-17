@@ -184,7 +184,11 @@ func decode(n *yaml.Node, v reflect.Value, path string) error {
 		for i := 0; i < len(n.Content); i += 2 {
 			k, at := n.Content[i], joinPath(path, n.Content[i].Value)
 			for j := range v.NumField() {
-				if v.Type().Field(j).Tag.Get("yaml") == k.Value {
+				if f := v.Type().Field(j); f.Tag.Get("yaml") == k.Value {
+					if val := n.Content[i+1]; f.Tag.Get("filled") != "" && (isNull(val) || deref(val).Value == "" &&
+						deref(val).Kind == yaml.ScalarNode) { // a security key left blank is never read as unset
+						return errAt(val, at, "must not be empty: give it a value, or leave the key out")
+					}
 					if err := decode(n.Content[i+1], v.Field(j), at); err != nil {
 						return err
 					}

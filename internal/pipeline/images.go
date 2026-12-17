@@ -66,6 +66,7 @@ func (r Resolver) pin(pkg *Package, a *Action, image string) error {
 	}
 	a.Image = image
 	a.Pin, a.ImageDigest = img.pinFor(repository(image))
+	a.Signature = r.signatureOf(image, a.Pin)
 	if r.IgnoreLock {
 		return nil
 	}
@@ -84,6 +85,47 @@ func (r Resolver) pin(pkg *Package, a *Action, image string) error {
 	return nil
 }
 
+// signatureOf is the signature the image known by refs, as its action names it and as it is pinned, must carry: that of
+// the registry with the longest repository prefix over one of them, among those that name a signer; nil when none
+// does. It goes by repository, not by namespace, so that naming the image another way does not avoid it.
+func (r Resolver) signatureOf(refs ...string) *Signature {
+	var sig *Signature
+	longest := 0
+	for _, ref := range refs {
+		if strings.HasPrefix(ref, "sha256:") { // a local id names no repository
+			continue
+		}
+		repo := canonicalRepository(repository(ref))
+		if name, ok := strings.CutPrefix(repo, "docker.io/"); ok && !strings.Contains(name, "/") {
+			repo = "docker.io/library/" + name // an official image's shorthand
+		}
+		for _, reg := range r.Registries {
+			prefix := canonicalRepository(reg.Repository)
+			if s := reg.signature(); s != nil && len(prefix) > longest && strings.HasPrefix(repo+"/", prefix+"/") {
+				sig, longest = s, len(prefix)
+			}
+		}
+	}
+	return sig
+}
+
+// canonicalRepository spells a repository, or a prefix of one, the one way the container runtimes' shorthands stand
+// for: the registry in lower case without the default port, docker.io written out.
+func canonicalRepository(repo string) string {
+	host, path, nested := strings.Cut(strings.TrimRight(repo, "/"), "/")
+	if !strings.ContainsAny(host, ".:") && host != "localhost" {
+		host, path, nested = "docker.io", strings.TrimRight(repo, "/"), true
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ":443")
+	if host == "index.docker.io" {
+		host = "docker.io"
+	}
+	if !nested {
+		return host
+	}
+	return host + "/" + path
+}
+
 // entry returns the lock entry of ref; a nil lock has none.
 func (l *Lock) entry(ref string) (LockEntry, bool) {
 	if l == nil {
@@ -97,9 +139,7 @@ func (l *Lock) entry(ref string) (LockEntry, bool) {
 // environment file, the range resolves to a version among the local image's tags (or the lock file's version), and
 // the manifest is read from the image's io.millstream.manifest label. Registry actions are container actions.
 type Registry struct {
-	// Namespaces are the environment file's registries.
-	Namespaces map[string]RegistryConfig
-	// Resolver pins the image; its Images must be set.
+	// Resolver maps the namespaces (its Registries) and pins the image; its Images must be set.
 	Resolver Resolver
 }
 
@@ -110,7 +150,7 @@ func (g Registry) Resolve(pkg *Package, ref string) (*Action, error) {
 	}
 	nsName, rng, _ := strings.Cut(ref, "@")
 	ns, name, _ := strings.Cut(nsName, "/")
-	reg, ok := g.Namespaces[ns]
+	reg, ok := g.Resolver.Registries[ns]
 	if !ok {
 		return nil, fmt.Errorf("registry action %s: namespace %s is not mapped: add registries.%s to the environment "+
 			"file", ref, ns, ns)
@@ -140,7 +180,7 @@ func (g Registry) Resolve(pkg *Package, ref string) (*Action, error) {
 	if a.Version != version {
 		return nil, fmt.Errorf("registry action %s: image %s declares version %q in its manifest", ref, image, a.Version)
 	}
-	a.Ref, a.Signature = ref, reg.signature()
+	a.Ref = ref
 	if err := g.Resolver.pin(pkg, a, image); err != nil {
 		return nil, fmt.Errorf("registry action %s: %w", ref, err)
 	}

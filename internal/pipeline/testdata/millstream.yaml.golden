@@ -46,8 +46,8 @@
 #   token: { env: MILLSTREAM_NODE_TOKEN }   # MILLSTREAM_NODE_TOKEN, example
 
 ## registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions }, or to {
-## repository: <prefix>, identity: <regexp>, issuer: <url> } to run only actions cosign verifies were signed by that
-## identity (spec section 15.5)
+## repository: <prefix>, identity: <regexp>, issuer: <url> } to run only images under that prefix cosign verifies were
+## signed by that identity (spec section 15.5)
 # registries: { lab: ghcr.io/monolithiclab/millstream-actions }   # MILLSTREAM_REGISTRIES, example
 
 ## per pipeline, each secret's source ({ env } or { file }); unset: secrets read MILLSTREAM_SECRET_<NAME>

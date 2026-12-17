@@ -49,18 +49,18 @@ func Runtimes(kinds []string, agents Agents, onPath func(program string) bool) [
 	return slices.Compact(out)
 }
 
-// Placement is where a step's deliveries may go: a node offering Runtime (any node when it is empty) and carrying
-// every one of Labels.
+// Placement is where a step's deliveries may go: a node offering every one of Runtimes, its action's and its
+// fallback's (sorted, none for any node), and carrying every one of Labels.
 type Placement struct {
-	Runtime string
-	Labels  map[string]string
+	Runtimes []string
+	Labels   map[string]string
 }
 
 // String describes what the placement needs, as an unschedulable step reports it: "runtime exec, labels gpu=true".
 func (p Placement) String() string {
 	var parts []string
-	if p.Runtime != "" {
-		parts = append(parts, "runtime "+p.Runtime)
+	if len(p.Runtimes) > 0 {
+		parts = append(parts, "runtime "+strings.Join(p.Runtimes, " and "))
 	}
 	if len(p.Labels) > 0 {
 		labels := make([]string, 0, len(p.Labels))
@@ -77,8 +77,10 @@ func (p Placement) String() string {
 
 // Matches reports whether a node offering runtimes and carrying labels can take the step's deliveries.
 func (p Placement) Matches(runtimes []string, labels map[string]string) bool {
-	if p.Runtime != "" && !slices.Contains(runtimes, p.Runtime) {
-		return false
+	for _, r := range p.Runtimes {
+		if !slices.Contains(runtimes, r) {
+			return false
+		}
 	}
 	for k, v := range p.Labels {
 		if got, ok := labels[k]; !ok || got != v {

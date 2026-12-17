@@ -89,7 +89,7 @@ func (e *Engine) assign(ctx context.Context, owner string, l store.Lease) (node.
 	if act.err != nil {
 		return node.Assignment{}, act.err
 	}
-	// Placement is by the step's current primary action: a fallback's, or an older revision's, is checked here.
+	// Placement is the active revision's: an older one's action, whose placement may differ, is checked here.
 	if act.a.Signature != nil && !e.offers(owner, node.RuntimeSigned) {
 		return node.Assignment{}, dispatchErr(ClassUnsupported, true, "node %s does not verify signatures, and %s must "+
 			"carry one: upgrade the node", owner, ref)

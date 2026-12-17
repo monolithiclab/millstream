@@ -29,6 +29,12 @@ var (
 	signer      = pipeline.Signature{Identity: `^https://github\.com/org/.*$`, Issuer: "https://issuer.example"}
 )
 
+// exitError is a process that ended with that status, -1 when a signal ended it.
+type exitError int
+
+func (e exitError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e exitError) ExitCode() int { return int(e) }
+
 // newCosign returns a verifier whose cosign, found on its PATH, is f.
 func newCosign(t *testing.T, f cosignFunc) *Cosign {
 	t.Helper()
@@ -64,7 +70,7 @@ func TestCosignVerify(t *testing.T) {
 		}
 		if refuse {
 			fmt.Fprint(cmd.Stderr, "Error: no signatures found\nerror during command execution: no signatures found\n")
-			return errors.New("exit status 10")
+			return exitError(10)
 		}
 		return nil
 	})
@@ -89,6 +95,19 @@ func TestCosignVerify(t *testing.T) {
 	if want := []string{"verify", `--certificate-identity-regexp=^(?:^https://github\.com/org/.*$)$`,
 		"--certificate-oidc-issuer=https://issuer.example", signed}; !slices.Equal(calls[1], want) {
 		t.Fatalf("cosign %q, want %q", calls[1], want)
+	}
+}
+
+// TestCosignRetryable: only cosign saying the signature is missing or another's is final; an unreachable registry (1),
+// a signal (-1) or a cosign that does not start may not be.
+func TestCosignRetryable(t *testing.T) {
+	t.Parallel()
+	var err error
+	c := newCosign(t, func(*osexec.Cmd) error { return err })
+	for failure, permanent := range map[error]bool{exitError(10): true, exitError(12): true, exitError(1): false,
+		exitError(-1): false, errors.New("fork failed"): false} {
+		err = failure
+		wantSignatureErr(t, c.Verify(t.Context(), signed, signer), permanent, failure.Error())
 	}
 }
 
@@ -176,7 +195,7 @@ func TestLauncherVerifies(t *testing.T) {
 	refused := true
 	l := Launcher{Cosign: newCosign(t, func(*osexec.Cmd) error {
 		if refused {
-			return errors.New("exit status 12")
+			return exitError(12)
 		}
 		return nil
 	})}

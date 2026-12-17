@@ -35,11 +35,11 @@ func environment(rt *Runtime) (*pipeline.Environment, error) {
 // when its CLI is installed, and registry references through the environment's registries. ignoreLock skips the
 // comparison with the lock file, for millstream lock.
 func resolver(rt *Runtime, env *pipeline.Environment, ignoreLock bool) pipeline.Resolver {
-	r := pipeline.Resolver{IgnoreLock: ignoreLock}
+	r := pipeline.Resolver{IgnoreLock: ignoreLock, Registries: env.Registries}
 	if crt, ok := container.Find(env.Runtime.Container, rt.Env); ok {
 		r.Images = container.Images{Runtime: crt}
 	}
-	r.Registry = pipeline.Registry{Namespaces: env.Registries, Resolver: r}
+	r.Registry = pipeline.Registry{Resolver: r}
 	return r
 }
 
