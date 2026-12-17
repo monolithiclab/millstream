@@ -72,7 +72,7 @@ func TestCheck(t *testing.T) {
 	t.Parallel()
 	site := map[string][]byte{
 		"index.html": []byte(`<style>/* <a href="#css"> */</style><h1 id="top"><a href="#top"></a><a href="/a/#x"></a>` +
-			`<a href="a/"></a><a href="https://docs.millstream.dev/404"></a><img src="/i.png"><a href="https://x.example/no"></a>` +
+			`<a href="a/"></a><a href="https://millstream.dev/404"></a><img src="/i.png"><a href="https://x.example/no"></a>` +
 			`<a href="#no"></a><a href="/a/#no"></a><a href="/b/"></a><img src="no.png">`),
 		"a/index.html": []byte(`<h2 id="x"><a href="../#top"></a><a href="../index.html"></a><a href="x"></a>`),
 		"404.html":     nil, "i.png": nil,

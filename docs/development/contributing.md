@@ -71,18 +71,15 @@ test-release` runs the same build as a snapshot in CI first.
 
 ## The documentation site
 
-`docs.millstream.dev` is built from `docs/` by [gomddoc](https://gomddoc.com), pinned in
-`tools/site/go.mod`.
+The documentation is published on [millstream.dev](https://millstream.dev) from this repository's `docs/`, by the
+website's own build. `make site` builds it here with [gomddoc](https://gomddoc.com), pinned in `tools/site/go.mod`, to
+check that it renders; CI runs it too, except on a tag.
 
 - **Preview.** `make site`, then serve the result with any static file server, such as
   `python3 -m http.server -d build/site`. The links are absolute, so opening the files directly does not work.
 - **What it holds.** The list at the top of `scripts/buildsite/main.go`: the guides, the reference, these development
   pages, the decisions and the platform design, in the order of the navigation. A new page in `docs/guides/`,
-  `docs/reference/` or `docs/development/` is published without a change, after the pages listed. Plans, reviews,
+  `docs/reference/` or `docs/development/` is included without a change, after the pages listed. Plans, reviews,
   research and the other specs stay on GitHub.
 - **Links.** Pages keep relative links, which work on GitHub. The build points those that leave the site at GitHub, and
   fails on any link or anchor of the site that does not resolve.
-- **What publishes it.** The release workflow's `site` and `deploy-site` jobs, for a stable tag, once `verify` has
-  passed; its GitHub links then name the tag. CI only builds it. The repository needs GitHub Pages with "GitHub Actions"
-  as its source, the custom domain `docs.millstream.dev`, a `github-pages` environment that accepts `v*` tags, and a DNS
-  `CNAME` record from that name to `monolithiclab.github.io`.

@@ -1,5 +1,5 @@
-// Command buildsite builds the documentation site (docs.millstream.dev) from docs/ with gomddoc, run as the command it
-// is given. It stages the published pages, pointing their links to the rest of the repository at GitHub, builds them,
+// Command buildsite builds the documentation site from docs/ with gomddoc, run as the command it is given, to check that
+// the documentation renders: the website's own build publishes it on millstream.dev. It stages the published pages, pointing their links to the rest of the repository at GitHub, builds them,
 // and fails on any link or anchor of the output that does not resolve.
 //
 //	go run ./scripts/buildsite -ref v0.2.0 -out build/site -- go tool -modfile=tools/site/go.mod gomddoc
@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	domain = "docs.millstream.dev"
+	domain = "millstream.dev"
 	github = "https://github.com/monolithiclab/millstream"
 )
 
@@ -114,7 +114,6 @@ func run(ref, out string, gomddoc []string, stdout, stderr io.Writer) error {
 	if broken := check(site); len(broken) > 0 {
 		return fmt.Errorf("%d broken links:\n%s", len(broken), strings.Join(broken, "\n"))
 	}
-	site["CNAME"] = []byte(domain + "\n")
 	if err := write(out, site); err != nil {
 		return err
 	}

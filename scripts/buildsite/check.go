@@ -18,8 +18,8 @@ var (
 	idAttr  = regexp.MustCompile(`\sid="([^"]*)"`)
 )
 
-// check returns the links of the site's pages to its own pages, files and anchors that do not resolve, as GitHub Pages
-// resolves them: a directory is its index.html, and a page may leave out .html.
+// check returns the links of the site's pages to its own pages, files and anchors that do not resolve, as a static
+// host resolves them: a directory is its index.html, and a page may leave out .html.
 func check(site map[string][]byte) []string {
 	ids := map[string]map[string]bool{}
 	pages := map[string][]byte{}

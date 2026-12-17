@@ -298,8 +298,8 @@ test-release: release-snapshot ## Build the GoReleaser snapshot and smoke-test i
 release: release-tools
 	@$(GORELEASER) release --clean
 
-# The documentation site, docs.millstream.dev (docs/development/contributing.md). gomddoc is pinned with its dependencies
-# in a tools module of its own. SITE_REF, main by default, is the branch or tag the site's links to GitHub name: the shell
+# The check that the documentation renders; millstream.dev publishes it with a build of its own
+# (docs/development/contributing.md). gomddoc is pinned with its dependencies in a tools module of its own. SITE_REF, main by default, is the branch or tag the site's links to GitHub name: the shell
 # reads it from the environment, so a tag's name is never part of a command.
 .PHONY: site
 site: ## Build the documentation site into build/site and check its links (gomddoc); SITE_REF= names the ref its GitHub links use

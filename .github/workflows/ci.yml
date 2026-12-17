@@ -32,8 +32,7 @@ jobs:
       # The whole gate, exactly as run locally.
       - run: make ci
 
-  # The documentation site builds and its links resolve. Not on a tag: release.yml builds it there, after the release, and
-  # a broken page must not hold one up.
+  # The documentation renders and its links resolve. Not on a tag: a broken page must not hold up a release.
   site:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
