@@ -87,19 +87,45 @@ func (w *wtx) rollup() (int, error) {
 	if err := w.sampleQueues(acc); err != nil {
 		return 0, err
 	}
-	for _, k := range slices.SortedFunc(maps.Keys(acc), compareRollupKeys) {
+	if err := w.writeRollups(acc); err != nil {
+		return 0, err
+	}
+	_, err = w.exec(`INSERT INTO projections (name, seq) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET seq = excluded.seq`,
+		rollupCursor, cursor)
+	return n, err
+}
+
+// rollupRows is how many series one statement writes: every statement is a round trip on Postgres, made while the
+// writer holds back every other unit.
+const rollupRows = 100
+
+// writeRollups adds the minutes of acc to the stored ones and to their series' running totals.
+func (w *wtx) writeRollups(acc map[rollupKey]*rollupAgg) error {
+	keys := slices.SortedFunc(maps.Keys(acc), compareRollupKeys)
+	minutes, totals := make([][]any, 0, len(keys)), [][]any{}
+	for i, k := range keys {
 		a := acc[k]
-		if _, err := w.exec(`INSERT INTO metric_rollups (pipeline, name, labels_json, minute, count, sum, min, max)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (pipeline, name, labels_json, minute) DO UPDATE SET
+		minutes = append(minutes, []any{k.pipeline, k.name, k.labels, k.minute, a.count, a.sum, a.min, a.max})
+		count, sum := a.count, a.sum
+		// A series' minutes follow each other, the latest last: one row per series, since a statement may not update a
+		// row twice.
+		if i > 0 && keys[i-1].pipeline == k.pipeline && keys[i-1].name == k.name && keys[i-1].labels == k.labels {
+			before := totals[len(totals)-1]
+			count, sum = count+before[3].(int64), sum+before[4].(float64)
+			totals = totals[:len(totals)-1]
+		}
+		totals = append(totals, []any{k.pipeline, k.name, k.labels, count, sum, k.minute, a.count, a.sum})
+	}
+	if err := w.insertRows(`INSERT INTO metric_rollups (pipeline, name, labels_json, minute, count, sum, min, max)`,
+		minutes, `ON CONFLICT (pipeline, name, labels_json, minute) DO UPDATE SET
 			count = metric_rollups.count + excluded.count, sum = metric_rollups.sum + excluded.sum,
 			min = CASE WHEN excluded.min < metric_rollups.min THEN excluded.min ELSE metric_rollups.min END,
-			max = CASE WHEN excluded.max > metric_rollups.max THEN excluded.max ELSE metric_rollups.max END`,
-			k.pipeline, k.name, k.labels, k.minute, a.count, a.sum, a.min, a.max); err != nil {
-			return 0, fmt.Errorf("roll up %s: %w", k.name, err)
-		}
-		// The running totals: a later minute replaces the latest one, the same minute adds to it.
-		if _, err := w.exec(`INSERT INTO metric_totals (pipeline, name, labels_json, count, sum, last_minute,
-			last_count, last_sum) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (pipeline, name, labels_json) DO UPDATE SET
+			max = CASE WHEN excluded.max > metric_rollups.max THEN excluded.max ELSE metric_rollups.max END`); err != nil {
+		return fmt.Errorf("roll up metrics: %w", err)
+	}
+	// The running totals: a later minute replaces the latest one, the same minute adds to it.
+	if err := w.insertRows(`INSERT INTO metric_totals (pipeline, name, labels_json, count, sum, last_minute, last_count,
+		last_sum)`, totals, `ON CONFLICT (pipeline, name, labels_json) DO UPDATE SET
 			count = metric_totals.count + excluded.count, sum = metric_totals.sum + excluded.sum,
 			last_minute = CASE WHEN excluded.last_minute > metric_totals.last_minute THEN excluded.last_minute
 				ELSE metric_totals.last_minute END,
@@ -108,14 +134,23 @@ func (w *wtx) rollup() (int, error) {
 				ELSE metric_totals.last_count END,
 			last_sum = CASE WHEN excluded.last_minute > metric_totals.last_minute THEN excluded.last_sum
 				WHEN excluded.last_minute = metric_totals.last_minute THEN metric_totals.last_sum + excluded.last_sum
-				ELSE metric_totals.last_sum END`,
-			k.pipeline, k.name, k.labels, a.count, a.sum, k.minute, a.count, a.sum); err != nil {
-			return 0, fmt.Errorf("total %s: %w", k.name, err)
+				ELSE metric_totals.last_sum END`); err != nil {
+		return fmt.Errorf("total metrics: %w", err)
+	}
+	return nil
+}
+
+// insertRows inserts rows, all as long as each other, rollupRows a statement: insert, their VALUES, then onConflict.
+func (w *wtx) insertRows(insert string, rows [][]any, onConflict string) error {
+	for chunk := range slices.Chunk(rows, rollupRows) {
+		row := ", (?" + strings.Repeat(", ?", len(chunk[0])-1) + ")"
+		// Not through exec: a statement per number of rows would fill the writer's prepared ones.
+		query := w.s.rebind(insert + " VALUES " + strings.Repeat(row, len(chunk))[2:] + " " + onConflict)
+		if _, err := w.tx.ExecContext(w.ctx, query, slices.Concat(chunk...)...); err != nil {
+			return err
 		}
 	}
-	_, err = w.exec(`INSERT INTO projections (name, seq) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET seq = excluded.seq`,
-		rollupCursor, cursor)
-	return n, err
+	return nil
 }
 
 func compareRollupKeys(a, b rollupKey) int {
