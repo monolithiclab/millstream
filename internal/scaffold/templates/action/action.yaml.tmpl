@@ -17,7 +17,7 @@ config:
   type: object
   properties:
     greeting: { type: string }
-{{- if eq .Lang "raw"}}
+{{- if eq .Lang "python"}}
 # A program on PATH and its arguments, run in this directory.
 runtime: { exec: { command: [python3, main.py] } }
 {{- else}}

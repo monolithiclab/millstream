@@ -70,7 +70,8 @@ func Test_initAction(t *testing.T) {
 	}{
 		{"go", []string{"main.go", "go.mod", "evals/example.yaml", "tests/example.yaml"}, []string{"scorer"},
 			"next: go mod tidy, build as main.go says, then millstream test action "},
-		{"raw", []string{"main.py", "README.md", "tests/example.yaml"}, []string{"python3", "main.py"},
+		{"python", []string{"main.py", "millstream.py", "evals/example.yaml", "tests/example.yaml"},
+			[]string{"python3", "main.py"},
 			"next: millstream test action "},
 	}
 	for _, tt := range tests {

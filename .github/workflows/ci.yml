@@ -47,6 +47,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make test-e2e
+      - run: make test-sdk-python
 
   # The web UI: typecheck, lint, format and Vitest, in the node image pinned in ui/images.mk (D35).
   ui:

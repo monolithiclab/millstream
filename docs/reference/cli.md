@@ -45,7 +45,7 @@ millstream init pipeline <name> [flags]
 
 #### `init action`
 
-Scaffold an action: Go with the SDK, or raw protocol in Python 3 (a POSIX sh JSON implementation is not realistic).
+Scaffold an action: in Go, or in Python 3 (3.9 or later), with the SDK.
 
 ```
 millstream init action <name> [flags]
@@ -58,7 +58,7 @@ millstream init action <name> [flags]
 | Flag | Help |
 | --- | --- |
 | `--dir=DIR` | The directory to create the action in (default: the current one). |
-| `--lang=go\|raw` | go: the Go SDK; raw: the protocol spoken directly, in Python 3 (default: go). |
+| `--lang=go\|python` | go: the Go SDK, as a module; python: the Python SDK, one file copied beside main.py (default: go). |
 
 #### `init environment`
 

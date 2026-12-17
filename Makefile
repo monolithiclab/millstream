@@ -116,6 +116,14 @@ soak: ## Run the soak on the Compose deployment for SOAK_DURATION (30m), chaos e
 soak-locked: image
 	@SOAK_DURATION=$(SOAK_DURATION) SOAK_CHAOS=$(SOAK_CHAOS) go test -tags e2e -count=1 -timeout 0 -v -run '^TestSoak$$' ./internal/e2e
 
+# The Python SDK's unit tests, on the oldest Python it supports: 3.9, what macOS ships as python3. The e2e suite runs the
+# scaffolded action on the machine's own python3.
+PYTHON_IMAGE = python:3.9-slim-bookworm@sha256:a02e9c5406c416c504d6c9a1a306ff4080c3173f1008d192f953bd20382a2d5c
+
+.PHONY: test-sdk-python
+test-sdk-python: ## Test the Python SDK (sdk/python) on its oldest supported Python, in a container
+	@docker run --rm --network none -v $(CURDIR)/sdk/python:/sdk:ro -w /sdk $(PYTHON_IMAGE) python -B -m unittest
+
 .PHONY: test-times
 test-times: ## Measure the default suite against its test-time budget (serial-equivalent, per test, per package)
 	@scripts/test-times

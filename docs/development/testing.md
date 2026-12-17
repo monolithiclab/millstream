@@ -15,6 +15,7 @@ detail behind them.
 | `make test-exit` | The M5 exit scenario alone, verbose, under the e2e lock, see [m5-exit.md](m5-exit.md) | No (in `test-scenarios`) |
 | `make soak` | The Compose deployment under chaos for `SOAK_DURATION` (30m), see [soak.md](soak.md) | No |
 | `make test-ui`, `make test-ui-e2e` | The web UI's unit and Playwright suites, in containers | No (own CI jobs) |
+| `make test-sdk-python` | The Python SDK on Python 3.9, in a container | No (CI's `e2e` job) |
 | `make test-image`, `make test-deploy` | The image and the deployment files | No (CI's `image` job) |
 
 While working, run `make ci` and `make test-e2e PKG=...` for the packages a change touches. Run the full

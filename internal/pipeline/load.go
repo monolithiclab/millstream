@@ -14,8 +14,9 @@ import (
 // FileName is the pipeline file at the root of a package.
 const FileName = "pipeline.yaml"
 
-// skippedDirs are directories that are never part of a package: version control and local engine state.
-var skippedDirs = []string{".git", ".millstream"}
+// skippedDirs are directories that are never part of a package: version control, local engine state, and the bytecode
+// Python writes beside a module an action imports, which would change the package's hash by running it.
+var skippedDirs = []string{".git", ".millstream", "__pycache__"}
 
 // Package is a pipeline package (spec section 4.9): a directory holding the pipeline file and everything it uses.
 type Package struct {

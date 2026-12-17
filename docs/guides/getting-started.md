@@ -1001,9 +1001,10 @@ Stop the engine with Ctrl-C.
 - **Serving.** `millstream serve` runs an engine from an environment file or `MILLSTREAM_*` variables, on Postgres, with
   token auth, a hot standby and remote nodes; `millstream apply` uploads packages to it. See [the deployment
   guide](deployment.md).
-- **Other languages.** `millstream init action <name> --lang raw` scaffolds an action in Python 3 speaking the
-  protocol with the standard library only, and `millstream test action . --conformance` checks any action against
-  the protocol. [The action protocol](../reference/action-protocol.md) is the whole contract.
+- **Other languages.** `millstream init action <name> --lang python` scaffolds an action in Python 3 with the Python
+  SDK, one file beside it, nothing to install. In any other language, [the action
+  protocol](../reference/action-protocol.md) is the whole contract, and `millstream test action . --conformance` checks
+  an action against it.
 - **The design.** [The platform design](../specs/20261014.platform-design.md) covers every key of the pipeline file
   (section 4), the execution model (5), actions (6), agents (7), review (8) and the CLI (13).
 

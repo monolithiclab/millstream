@@ -1,6 +1,7 @@
 // Package scaffold writes new pipeline packages and actions from templates embedded in the binary (spec section 13,
 // millstream init). Every scaffold works out of the box: a package passes millstream check and millstream test
-// pipeline, an action's fixtures pass millstream test action once it is built. Go actions require the published Go SDK.
+// pipeline, an action's fixtures pass millstream test action once it is built. Go actions require the published Go SDK;
+// Python ones hold a copy of theirs.
 package scaffold
 
 import (
@@ -17,12 +18,13 @@ import (
 	"text/template"
 
 	"github.com/monolithiclab/millstream/internal/pipeline"
+	"github.com/monolithiclab/millstream/sdk/python"
 )
 
 // Action languages.
 const (
-	LangGo  = "go"
-	LangRaw = "raw"
+	LangGo     = "go"
+	LangPython = "python"
 )
 
 // Step is the step, and the action directory, of a scaffolded package.
@@ -43,8 +45,8 @@ const ListingsName = "listings"
 // actionFiles are the files of an action in each language; pipelineFiles those of a package besides its action.
 var (
 	actionFiles = map[string][]string{
-		LangGo:  {"action.yaml", "main.go", "go.mod", "evals/example.yaml", "tests/example.yaml"},
-		LangRaw: {"action.yaml", "main.py", "README.md", "tests/example.yaml"},
+		LangGo:     {"action.yaml", "main.go", "go.mod", "evals/example.yaml", "tests/example.yaml"},
+		LangPython: {"action.yaml", "main.py", "evals/example.yaml", "tests/example.yaml"},
 	}
 	pipelineFiles = []string{"pipeline.yaml", "tests/example.yaml", ".gitignore"}
 )
@@ -72,17 +74,25 @@ func Pipeline(parent, name string) (string, error) {
 	return dir, write(filepath.Join(dir, "actions", Step), "action", actionFiles[LangGo], d)
 }
 
-// Action writes an action named name, in lang, in a new directory under parent and returns its path.
+// Action writes an action named name, in lang, in a new directory under parent and returns its path. A Python action
+// comes with the SDK's one file beside it.
 func Action(parent, name, lang string) (string, error) {
 	files, ok := actionFiles[lang]
 	if !ok {
-		return "", fmt.Errorf("language %q: want %s or %s", lang, LangGo, LangRaw)
+		return "", fmt.Errorf("language %q: want %s or %s", lang, LangGo, LangPython)
 	}
 	dir, err := target(parent, name)
 	if err != nil {
 		return "", err
 	}
-	return dir, write(dir, "action", files, data{Name: name, Bin: name, Module: name, Lang: lang})
+	if err := write(dir, "action", files, data{Name: name, Bin: name, Module: name, Lang: lang}); err != nil {
+		return "", err
+	}
+	if lang != LangPython {
+		return dir, nil
+	}
+	// #nosec G306 -- a source file of the user's new action
+	return dir, os.WriteFile(filepath.Join(dir, python.FileName), python.Source, 0o644)
 }
 
 // Files writes files, by slash-separated path, in a new directory named name under parent and returns its path: a

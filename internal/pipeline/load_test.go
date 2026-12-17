@@ -37,6 +37,7 @@ func TestLoadPackage(t *testing.T) {
 		{".git/HEAD", "ref: main\n"},
 		{".millstream/millstream.db", "state"},
 		{"assets/.git/keep", "nested .git dirs are skipped too\n"},
+		{"actions/a/__pycache__/m.cpython-39.pyc", "bytecode"},
 	})
 	if err := os.Symlink("pipeline.yaml", filepath.Join(dir, "link.yaml")); err != nil {
 		t.Fatal(err)

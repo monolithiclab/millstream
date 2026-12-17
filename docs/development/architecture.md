@@ -97,6 +97,7 @@ A run follows the same path whether it is started by `millstream run` on a lapto
 | `internal/ui` | Serves the web UI embedded from `internal/ui/dist` |
 | `internal/scaffold` | The templates `millstream init` writes, and the listings example (`init pipeline --from listings`) |
 | `sdk/go` | The Go SDK for actions, its own module |
+| `sdk/python` | The Python SDK for actions, one file, embedded for `init action --lang python` |
 | `ui/` | The React web UI (Vite, Tailwind with the project's tokens only), built in containers by `make ui` |
 
 Support packages for tests (`internal/testdir`, `internal/failpoint`, the `*test` packages) and small utilities

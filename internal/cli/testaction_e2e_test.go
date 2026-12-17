@@ -116,7 +116,7 @@ func Test_testAction(t *testing.T) {
 }
 
 // Test_testActionConformance: SDK actions, the M1 fixture's score action (no fixture: an input made from its schema)
-// and the raw Python scaffold conform; the fake action's broken modes fail, naming the checks.
+// and the Python scaffold conform; the fake action's broken modes fail, naming the checks.
 func Test_testActionConformance(t *testing.T) {
 	t.Parallel()
 	built, err := builtActions()
@@ -145,20 +145,23 @@ func Test_testActionConformance(t *testing.T) {
 			t.Errorf("stdout:\n%s", out)
 		}
 	})
-	t.Run("raw python", func(t *testing.T) {
+	t.Run("python", func(t *testing.T) {
 		t.Parallel()
 		if _, err := osexec.LookPath("python3"); err != nil {
-			t.Skip("python3 is not on PATH: the raw scaffold's conformance is not checked")
+			t.Skip("python3 is not on PATH: the Python scaffold is not checked")
 		}
 		parent := t.TempDir()
-		mustRun(t, 0, "init", "action", "greeter", "--lang", "raw", "--dir", parent)
-		dir := filepath.Join(parent, "greeter")
+		mustRun(t, 0, "init", "pipeline", "p", "--dir", parent)
+		actions := filepath.Join(parent, "p", "actions") // in a package, which an eval needs
+		mustRun(t, 0, "init", "action", "greeter", "--lang", "python", "--dir", actions)
+		dir := filepath.Join(actions, "greeter")
 		if out, _ := mustRun(t, 0, "test", "action", dir); out != "PASS greets by name\n" {
 			t.Fatalf("fixtures: %q", out)
 		}
+		mustRun(t, 0, "eval", dir)
 		out, _ := mustRun(t, 0, "test", "action", dir, "--conformance")
 		if !strings.Contains(out, "PASS malformed-config: null config: done with 1 output(s) and 0 metric(s); "+
-			"config of unexpected types: error (retryable false): config.greeting must be a string") {
+			"config of unexpected types: error (retryable false): TypeError: config.greeting must be a string") {
 			t.Errorf("stdout:\n%s", out)
 		}
 	})

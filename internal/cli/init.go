@@ -11,7 +11,7 @@ import (
 // InitCmd is "millstream init".
 type InitCmd struct {
 	Pipeline InitPipelineCmd `cmd:"" help:"Scaffold a pipeline package: a manual trigger, one Go action step, a fixture, an eval and a package test."`
-	Action   InitActionCmd   `cmd:"" help:"Scaffold an action: Go with the SDK, or raw protocol in Python 3 (a POSIX sh JSON implementation is not realistic)."`
+	Action   InitActionCmd   `cmd:"" help:"Scaffold an action: in Go, or in Python 3 (3.9 or later), with the SDK."`
 	Env      InitEnvCmd      `cmd:"" name:"environment" help:"Write millstream.yaml, the environment file, with every key commented out at its default."`
 }
 
@@ -59,7 +59,7 @@ func (c InitPipelineCmd) Run(rt *Runtime) error {
 type InitActionCmd struct {
 	Name string `arg:"" help:"The action's name: lowercase letters, digits and single dashes."`
 	Dir  string `type:"path" help:"The directory to create the action in (default: the current one)."`
-	Lang string `enum:"go,raw" default:"go" help:"go: the Go SDK; raw: the protocol spoken directly, in Python 3."`
+	Lang string `enum:"go,python" default:"go" help:"go: the Go SDK, as a module; python: the Python SDK, one file copied beside main.py."`
 }
 
 // Run writes the action and says what to do next.

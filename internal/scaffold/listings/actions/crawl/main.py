@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """The crawler of the listings example: for each item, it emits the sample listings of listings.json, keyed by id.
 
-A real crawler would fetch pages here. It speaks the Millstream action protocol directly, with the Python standard
-library only: millstream init action <name> --lang raw scaffolds an action of this shape with a README of the
-messages.
+A real crawler would fetch pages here. It speaks the Millstream action protocol directly, to show all there is to it;
+millstream init action <name> --lang python scaffolds an action on the Python SDK, which does this part.
 """
 
 import json

@@ -4,7 +4,7 @@
 //	go build -o bin/$(go env GOOS)-$(go env GOARCH)/{{.Bin}} .
 //
 // then run its fixtures with `millstream test action .`, the protocol conformance suite with
-// `millstream test action . --conformance`, and its evals with `millstream eval .`.
+// `millstream test action . --conformance` and, inside a package, its evals with `millstream eval .`.
 package main
 
 import (
