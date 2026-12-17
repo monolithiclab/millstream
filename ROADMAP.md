@@ -5,11 +5,6 @@ Parked ideas and follow-ups. Committed scope and milestones are in the
 then cut from v1 in the final adversarial review, for adding more complexity than a first customer needs; their
 earlier designs are in the git history of the spec.
 
-## Before implementation
-
-- Trademark search for Millstream (INPI, EUIPO, UKIPO, USPTO; classes 9 and 42); see
-  [the naming note](docs/research/20261014.naming.md).
-
 ## Agents
 
 From the [agentic harnesses analysis](docs/research/20261026.agentic-harnesses.md), ranked; each needs a decision
@@ -279,6 +274,8 @@ first is missing: identity, an accountable owner per agent, and records their ow
 
 ## After v1
 
+- Trademark search for Millstream (INPI, EUIPO, UKIPO, USPTO; classes 9 and 42); see
+  [the naming note](docs/research/20261014.naming.md).
 - Graphical pipeline editor writing YAML back (D7).
 - Active-active control plane: several engines dispatching at once, with job leases and an events outbox (D22, D23).
 - Sharding pipelines across several Postgres stores (D26).
