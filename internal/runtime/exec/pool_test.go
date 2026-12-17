@@ -14,6 +14,7 @@ import (
 
 	"github.com/monolithiclab/millstream/internal/pipeline"
 	"github.com/monolithiclab/millstream/internal/protocol"
+	"github.com/monolithiclab/millstream/internal/runtime/exec/exectest"
 )
 
 func newTestPool(t *testing.T, maxIdle int) *Pool {
@@ -163,7 +164,9 @@ func TestPoolMaxIdleEvictsOldest(t *testing.T) {
 func TestPoolClosesIdleProcesses(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		pl := newTestPool(t, 0)
+		// In-process under every build tag: the bubble's clock stands still while a real process runs.
+		pl := NewPool(PoolOptions{Options: funcOpts(exectest.Serve)})
+		t.Cleanup(func() { _ = pl.Close() })
 		a, b := fakeSpec("echo", nil), fakeSpec("echo", nil)
 		b.Digest = "sha256:b"
 		idle := func() int {
