@@ -49,6 +49,31 @@ func TestTemplateRefs(t *testing.T) {
 	}
 }
 
+func TestReadsSecret(t *testing.T) {
+	tests := map[string]struct {
+		config map[string]any
+		want   string
+	}{
+		"none":      {map[string]any{"a": "secrets.x", "n": 2}, ""},
+		"nested":    {map[string]any{"a": []any{map[string]any{"b": "Bearer ${secrets.x}"}}}, "x"},
+		"computed":  {map[string]any{"a": "${secrets[vars.which]}"}, "xy"},
+		"malformed": {map[string]any{"a": "${secrets.", "b": `${secrets["y"]}`}, "y"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			reads, got := ReadsSecret(tt.config), ""
+			for _, s := range []string{"x", "y"} {
+				if reads(s) {
+					got += s
+				}
+			}
+			if got != tt.want {
+				t.Errorf("reads %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCompileKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

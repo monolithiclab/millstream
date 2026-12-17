@@ -10,7 +10,7 @@
 // the adapter answers abstain with it as the reason, and the engine hands the delivery to the step's fallback (spec
 // section 11.5). It emits the output with the metrics tokens_in, tokens_out, cost_usd, turns and duration_ms
 // (labelled with the model), and keeps the attempt's transcript as the artifact transcript.json, on failure as on
-// success, with every secret value redacted.
+// success, with the secret values it holds redacted.
 //
 // Harness calls go through a record/replay layer (Recorder), so tests and evals never reach a model. Secret values
 // reach the adapter through its environment (MILLSTREAM_SECRET_<NAME>), for redaction and for the API key the
@@ -60,7 +60,8 @@ type Options struct {
 	Action  string
 	// Loaded is the package at Package when the caller has loaded it already; nil loads it.
 	Loaded *pipeline.Package
-	// Secrets are the names of the pipeline's secrets; their values are read from MILLSTREAM_SECRET_<NAME>.
+	// Secrets are the names of the secrets the action holds, its harness's and its config's; their values are read from
+	// MILLSTREAM_SECRET_<NAME>.
 	Secrets []string
 	// Price is the model's price from the environment file, nil when it has none.
 	Price *pipeline.Price

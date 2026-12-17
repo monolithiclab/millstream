@@ -153,7 +153,12 @@ func (e *Engine) assign(ctx context.Context, owner string, l store.Lease) (node.
 			return node.Assignment{}, err
 		}
 		launch.Network = len(act.a.Agent.Network) > 0
-		launch.Agent = &node.AgentLaunch{Secrets: rev.p.Secrets}
+		// The model's tools share the adapter's container and can read its environment: it gets no secret but the
+		// harness's key and those the config shows it anyway.
+		reads := expr.ReadsSecret(step.Config)
+		launch.Agent = &node.AgentLaunch{Secrets: slices.DeleteFunc(slices.Clone(rev.p.Secrets), func(name string) bool {
+			return name != act.a.Agent.APIKeySecret && !reads(name)
+		})}
 		if price, ok := e.opts.Agents.Prices[act.a.Agent.Model]; ok {
 			launch.Agent.PriceIn, launch.Agent.PriceOut = &price.InPerMtok, &price.OutPerMtok
 		}

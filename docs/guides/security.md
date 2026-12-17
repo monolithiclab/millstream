@@ -22,10 +22,9 @@ Two limits to plan for:
 - **The network is all or nothing.** A manifest that lists any destination under `network` gets the container runtime's
   ordinary network: the list says what the action needs, and Millstream does not enforce it. Where that matters,
   restrict the node's outgoing traffic, on the host or with a proxy.
-- **An agent's container holds all of the pipeline's secrets.** The adapter, the program that calls the model, receives
-  every secret the pipeline declares, to redact them and to find the API key. It hands the harness that key alone, but
-  both share the container. Declare in a pipeline with an agent only the secrets you would give that agent, and move a
-  step needing a sensitive one, such as a CRM token, to a pipeline of its own that imports the stream.
+- **An agent can read the secrets in its container.** It gets two kinds: the API key its manifest names, and the secrets
+  the step's own `config` reads. The pipeline's others never enter it. So keep a sensitive secret, such as a CRM token,
+  out of an agent step's config, and give it to the step that needs it.
 
 ## Agents read untrusted text
 

@@ -162,7 +162,7 @@ func envOf(env func(string) (string, bool), keys []string) []string {
 // agentSpec makes spec run the agent adapter for an agent action (spec section 7.3): millstream agent in the sandbox
 // container when one is configured, with the binary and the package mounted read-only and the manifest's network
 // policy; else as a child process when the environment file allows it, logged at every start; else the delivery
-// fails, not retried. The adapter receives the pipeline's secrets in its environment, for redaction and the API key,
+// fails, not retried. The adapter receives the launch's secrets in its environment, for redaction and the API key,
 // and the record and replay variables of the machine's.
 func (l Launch) agentSpec(spec *exec.Spec, h Host, a *pipeline.Action, pkgDir, dir string, secrets map[string]string,
 ) error {

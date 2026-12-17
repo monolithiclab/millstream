@@ -48,6 +48,32 @@ func TemplateRefs(s string) (Refs, error) {
 	return r, nil
 }
 
+// ReadsSecret returns a report of whether the ${expr} segments of config's strings read a secret, by name. Config that
+// Interpolate refuses reads none.
+func ReadsSecret(config map[string]any) func(name string) bool {
+	var names []string
+	all := false
+	var walk func(v any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for _, child := range t {
+				walk(child)
+			}
+		case []any:
+			for _, child := range t {
+				walk(child)
+			}
+		case string:
+			if r, err := TemplateRefs(t); err == nil {
+				names, all = append(names, r.Secrets...), all || r.AllSecrets
+			}
+		}
+	}
+	walk(config)
+	return func(name string) bool { return all || slices.Contains(names, name) }
+}
+
 // collectRefs adds the names one expression reads. Every identifier vars or secrets is either the operand of a
 // field selection or constant index, which names what it reads, or a use of the whole map.
 func collectRefs(a *ast.AST, r *Refs) {

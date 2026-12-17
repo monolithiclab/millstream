@@ -61,23 +61,35 @@ func agentPackage(t *testing.T, extra map[string]string, settings string) *pipel
 }
 
 // TestAgentAssignmentSandboxed: with a sandbox, the adapter runs in its container with the binary and the package
-// mounted read-only, the manifest's network, the secrets passed by environment and the harness variables, its
-// recordings directory made absolute.
+// mounted read-only, the manifest's network, the harness variables, its recordings directory made absolute, and by
+// environment the secrets its harness and config need, never the pipeline's others.
 func TestAgentAssignmentSandboxed(t *testing.T) {
-	environ := map[string]string{"MILLSTREAM_SECRET_KEY": "sk-0123456789", "PATH": "/usr/bin",
+	environ := map[string]string{"MILLSTREAM_SECRET_KEY": "sk-0123456789",
+		"MILLSTREAM_SECRET_SITE": "site-0123456789", "MILLSTREAM_SECRET_CRM": "crm-0123456789", "PATH": "/usr/bin",
 		agent.EnvHarnessMode: agent.ModeReplay, agent.EnvHarnessDir: "testdata/recordings"}
-	a, _ := agentAssignment(t, Agents{
+	v := newEnv(t, Options{Env: func(k string) (string, bool) { s, ok := environ[k]; return s, ok }, Agents: Agents{
 		Sandbox: &AgentSandbox{Image: "agents:1", Binary: "/opt/millstream-linux"},
 		Prices:  map[string]pipeline.Price{"claude-sonnet-5-5": {InPerMtok: 3, OutPerMtok: 15}},
-	}, environ)
-	s := a.Spec
+	}})
+	pkg := newPackage(t, "pipeline: p\nsecrets: [crm, key, site]\ntriggers:\n  adhoc: { manual: {} }\nsteps:\n"+
+		"  score: { action: ./actions/score, in: trigger.adhoc, config: { rooms: 2, site: \"${secrets.site}\" } }\n")
+	pkg.Files["actions/score/action.yaml"] = []byte(agentManifest)
+	pkg.Files["actions/score/prompt.md"] = []byte("Score {{ .Payload }}.\n")
+	v.apply(pkg)
+	v.fire("p", "adhoc", "k")
+	as, err := v.e.Pull(v.ctx, "node-a", 1)
+	if err != nil || len(as) != 1 {
+		t.Fatalf("Pull = %v, %v", as, err)
+	}
+	s := as[0].Spec
 	recordings, _ := filepath.Abs("testdata/recordings")
 	mounted := s.Mounts[1].Source
 	wantCmd := []string{AgentBinaryPath, "agent", "--package", mounted, "--action", "./actions/score", "--secret", "key",
-		"--price-in", "3", "--price-out", "15"}
+		"--secret", "site", "--price-in", "3", "--price-out", "15"}
 	wantMounts := []exec.Mount{{Source: "/opt/millstream-linux", Target: AgentBinaryPath, ReadOnly: true},
 		{Source: mounted, Target: mounted, ReadOnly: true}, {Source: recordings, Target: recordings, ReadOnly: true}}
-	wantEnv := []string{"HOME=/tmp", "MILLSTREAM_SECRET_KEY=sk-0123456789", agent.EnvHarnessDir + "=" + recordings,
+	wantEnv := []string{"HOME=/tmp", "MILLSTREAM_SECRET_KEY=sk-0123456789", "MILLSTREAM_SECRET_SITE=site-0123456789",
+		agent.EnvHarnessDir + "=" + recordings,
 		agent.EnvHarnessMode + "=replay"}
 	if s.Kind != pipeline.KindContainer || s.Image != "agents:1" || !s.Network || s.Lifecycle != pipeline.LifecyclePerItem ||
 		!slices.Equal(s.Command, wantCmd) || !slices.Equal(s.Mounts, wantMounts) || !slices.Equal(s.Env, wantEnv) ||

@@ -74,8 +74,8 @@ A model's answer is data from outside the system, and a crawled page or a docume
   step's `fallback` instead of a downstream step.
 - **The sandbox.** An agent gets only the `tools` its manifest lists, and its container's filesystem is read-only
   except its working directory. It has no network unless `network` lists destinations, and then it has an ordinary one:
-  the list is not enforced. The container also holds every secret the pipeline declares, though the harness is given
-  only its API key: the [security model](security.md#isolation) says how to plan for both. On a laptop without Docker,
+  the list is not enforced. It can read its API key and the secrets the step's own `config` reads, and none of the
+  pipeline's others. The [security model](security.md#isolation) says how to plan for both. On a laptop without Docker,
   agents run unsandboxed only when the environment file sets `agents.allowUnsandboxed: true`.
 - **Effects need a person.** Declare `effects: external` on any action that changes something outside Millstream:
   an email, a CRM write, a payment. `millstream check` warns when an agent's output can reach such a step with no
@@ -103,8 +103,8 @@ so a change never alters work in flight, and `millstream rollback` reactivates t
 ## 4. Record everything
 
 - **Transcripts.** Each attempt stores its full transcript (prompt, tool calls, results, final output) as a
-  gzip-compressed artifact, with every secret value of the pipeline redacted, and the item view in the UI shows it.
-  `retention.transcripts` sets how long transcripts are kept; `millstream purge` erases them with the item.
+  gzip-compressed artifact, with the values of the secrets the agent holds redacted, and the item view in the UI shows
+  it. `retention.transcripts` sets how long transcripts are kept; `millstream purge` erases them with the item.
 - **Metrics.** Every answer reports `tokens_in`, `tokens_out`, `cost_usd`, `turns` and `duration_ms`, labelled with
   the model. Cost per approved item and the intervention rate come from the same events. `/metrics` serves them to
   Prometheus.
@@ -180,7 +180,7 @@ Before an agent step goes to production:
 - [ ] The output schema is tight, and every field a later step reads is `required`.
 - [ ] The schema admits `abstain`, the prompt says when, and the step has a `fallback`.
 - [ ] `tools` lists only what the agent needs, `network` is empty unless it needs one, and it runs in the sandbox.
-- [ ] The pipeline declares only secrets you would give the agent.
+- [ ] The step's `config` reads only secrets you would give the agent.
 - [ ] Every action with `effects: external` downstream of the agent has a `review` before it.
 - [ ] Thresholds live in `filter` steps.
 - [ ] `maxCostUsd` is set, and the pipeline has `budget.dayUsd`.
