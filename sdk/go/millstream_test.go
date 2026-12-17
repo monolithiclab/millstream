@@ -355,6 +355,13 @@ func TestContext(t *testing.T) {
 	if !strings.Contains(logs.String(), `"msg":"send metric"`) {
 		t.Fatalf("logs = %s", logs.String())
 	}
+	var sent strings.Builder
+	late := &itemContext{item: inMsg{Delivery: "dl_1"}, out: &writer{w: &sent}, logger: c.logger}
+	late.out.begin("dl_2")
+	late.Metric("late", 1, nil) // dl_1 was answered: the engine would fail dl_2 for it
+	if sent.Len() > 0 || !strings.Contains(logs.String(), "already answered") {
+		t.Fatalf("sent %q, logs = %s", sent.String(), logs.String())
+	}
 	c.hello.Config = map[string]any{"bad": func() {}}
 	if err := c.ConfigInto(&struct{}{}); err == nil || !strings.Contains(err.Error(), "encode config") {
 		t.Fatalf("err = %v", err)

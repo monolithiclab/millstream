@@ -343,8 +343,8 @@ func (ps *parser) hunk() (Hunk, error) {
 	return h, nil
 }
 
-// CheckPath refuses a path a patch may not touch: absolute, unclean, climbing out of the package, under .git or
-// .millstream, or the environment file at the root.
+// CheckPath refuses a path a patch may not touch: absolute, unclean, climbing out of the package, or one a package
+// leaves out (pipeline.InPackage): the revision it makes would not hash as its directory does once loaded.
 func CheckPath(p string) error {
 	switch {
 	case p == "" || strings.ContainsAny(p, "\\\x00") || strings.HasPrefix(p, "/") || path.Clean(p) != p:
@@ -352,8 +352,8 @@ func CheckPath(p string) error {
 	case p == ".." || strings.HasPrefix(p, "../"):
 		return errorf("%q climbs out of the package", p)
 	}
-	first, _, _ := strings.Cut(p, "/")
-	if first == ".git" || first == ".millstream" || p == pipeline.EnvironmentFile {
+	// With "/x", a path naming a left-out directory itself is refused too.
+	if !pipeline.InPackage(p) || !pipeline.InPackage(p+"/x") {
 		return errorf("%q is not part of a package", p)
 	}
 	return nil

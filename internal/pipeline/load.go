@@ -18,6 +18,15 @@ const FileName = "pipeline.yaml"
 // Python writes beside a module an action imports, which would change the package's hash by running it.
 var skippedDirs = []string{".git", ".millstream", "__pycache__"}
 
+// InPackage reports whether a package holds the file at p, a clean slash-separated path from its root: one under a
+// skipped directory, or the environment file at the root, is left out.
+func InPackage(p string) bool {
+	dirs := strings.Split(p, "/")
+	return p != EnvironmentFile && !slices.ContainsFunc(dirs[:len(dirs)-1], func(d string) bool {
+		return slices.Contains(skippedDirs, d)
+	})
+}
+
 // Package is a pipeline package (spec section 4.9): a directory holding the pipeline file and everything it uses.
 type Package struct {
 	// Dir is the package directory's absolute path; for a lone pipeline file, the directory holding it. Absolute,
@@ -33,8 +42,8 @@ type Package struct {
 }
 
 // Load reads the package at path. A directory is a package; a path to a single file is a package of that one
-// file. Every regular file outside .git and .millstream is read, except an environment file at the root, and the hash is SHA-256 over path NUL content NUL
-// for each file in path order, so it is independent of directory listing order.
+// file. Every regular file InPackage keeps is read, and the hash is SHA-256 over path NUL content NUL for each file in
+// path order, so it is independent of directory listing order.
 func Load(path string) (*Package, error) {
 	info, err := os.Stat(path)
 	if err != nil {

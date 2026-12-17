@@ -75,6 +75,17 @@ func TestArtifactErrors(t *testing.T) {
 	if got := c.artifacts; len(got) != 2 || got[1] != (artifactMsg{Name: "b", Path: "sub/b.txt"}) {
 		t.Fatalf("artifacts = %+v", got)
 	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	aliased := &itemContext{workdir: alias}
+	if err := aliased.Artifact("b", filepath.Join(dir, "sub", "b.txt")); err != nil || aliased.artifacts[0].Path != "sub/b.txt" {
+		t.Fatalf("the working directory under another name: %v, %+v", err, aliased.artifacts)
+	}
+	if err := aliased.Artifact("c", filepath.Join(dir, "link")); err == nil {
+		t.Error("a link in the working directory under another name: no error")
+	}
 	tests := []struct{ what, name, path string }{
 		{"duplicate name", "a", "a.txt"},
 		{"empty name", "", "a.txt"},

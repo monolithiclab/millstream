@@ -41,7 +41,8 @@ type Context interface {
 	ConfigInto(v any) error
 	// Vars returns the run's variables.
 	Vars() map[string]any
-	// Metric records a metric for the current delivery.
+	// Metric records a metric for the current delivery. One recorded by a goroutine after the delivery was answered
+	// is dropped and logged: the engine would take it for the next delivery's.
 	Metric(name string, value float64, labels map[string]string)
 	// Logger returns a JSON logger on stderr; the node re-emits each line with the delivery's keys.
 	Logger() *slog.Logger
@@ -262,6 +263,18 @@ type (
 type writer struct {
 	mu sync.Mutex
 	w  io.Writer
+	// current is the delivery being handled, "" once it is answered: a retry of the same delivery is handled anew.
+	current string
+}
+
+// errAnswered is returned by send for a metric of a delivery already answered.
+var errAnswered = errors.New("the delivery was already answered")
+
+// begin opens delivery, which the done, error or abstain that send writes ends.
+func (w *writer) begin(delivery string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.current = delivery
 }
 
 func (w *writer) send(m any) error {
@@ -271,6 +284,14 @@ func (w *writer) send(m any) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	switch m := m.(type) {
+	case metricMsg:
+		if m.Delivery != w.current {
+			return errAnswered
+		}
+	case doneMsg, errorMsg, abstainMsg:
+		w.current = ""
+	}
 	if _, err := w.w.Write(append(b, '\n')); err != nil {
 		return fmt.Errorf("write message: %w", err)
 	}
@@ -350,6 +371,7 @@ func read(sc *bufio.Scanner) (inMsg, error) {
 // handle processes one item and reports its outcome.
 func handle(out *writer, logger *slog.Logger, workdir string, hello, item inMsg, h Handler) error {
 	c := &itemContext{hello: hello, item: item, out: out, logger: logger, workdir: workdir}
+	out.begin(item.Delivery)
 	outs, err := h(c, item.Payload)
 	var abstained abstention
 	if errors.As(err, &abstained) {
@@ -429,7 +451,7 @@ func (c *itemContext) Artifact(name, path string) error {
 	rel := path
 	if filepath.IsAbs(path) {
 		var err error
-		if rel, err = filepath.Rel(c.workdir, path); err != nil {
+		if rel, err = relative(c.workdir, path); err != nil {
 			return fmt.Errorf("artifact %s: %w", name, err)
 		}
 	}
@@ -445,6 +467,23 @@ func (c *itemContext) Artifact(name, path string) error {
 	}
 	c.artifacts = append(c.artifacts, artifactMsg{Name: name, Path: filepath.ToSlash(rel)})
 	return nil
+}
+
+// relative is the absolute path relative to workdir. When path names the directory otherwise, as macOS resolves /var to
+// /private/var, both directories are resolved; the file itself never is, so that a link is still seen as one.
+func relative(workdir, path string) (string, error) {
+	rel, err := filepath.Rel(workdir, path)
+	if err != nil || filepath.IsLocal(rel) {
+		return rel, err
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return "", err
+	}
+	if workdir, err = filepath.EvalSymlinks(workdir); err != nil {
+		return "", err
+	}
+	return filepath.Rel(workdir, filepath.Join(dir, filepath.Base(path)))
 }
 
 func (c *itemContext) InputArtifact(name string) (string, error) {

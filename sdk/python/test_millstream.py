@@ -59,6 +59,7 @@ class Outputs(unittest.TestCase):
         want = [emit(1, key="a"), emit(2, key="b"), DONE]
         self.assertEqual(keyed(lambda ctx, p: [("a", 1), ("b", 2)]), want)
         self.assertEqual(keyed(lambda ctx, p: iter({"a": 1, "b": 2}.items())), want)
+        self.assertEqual(keyed(lambda ctx, p: {"a": 1, "b": 2}), want)
         self.assertEqual(keyed(lambda ctx, p: [("", 1)]), [emit(1), DONE])
         self.assertEqual(keyed(lambda ctx, p: None), [DONE])
 
@@ -110,6 +111,13 @@ class Failures(unittest.TestCase):
         self.assertEqual(fails(KeyError("id")), ("KeyError: 'id'", False))
         self.assertEqual(fails(ValueError()), ("ValueError", False))
         self.assertEqual(fails(ValueError("\ud800")), ("ValueError: ?", False))
+        self.assertEqual(fails(SystemExit(2)), ("SystemExit: 2", False))
+
+        class Unprintable(Exception):
+            def __str__(self):
+                raise RuntimeError
+
+        self.assertEqual(fails(Unprintable()), ("Unprintable", False))
 
     def test_traceback_is_logged_and_the_next_item_runs(self):
         def fn(ctx, payload):
@@ -139,6 +147,25 @@ class ContextValues(unittest.TestCase):
         _, out, _ = serve(millstream._one(lambda ctx, p: ctx.config), {**HELLO, "config": None}, item())
         self.assertEqual(out[1:], [emit({}), DONE])
 
+    def test_items_share_nothing(self):
+        def fn(ctx, payload):
+            return ctx.config.pop("greeting", None)
+
+        _, out, _ = serve(millstream._one(fn), HELLO, item(), item())
+        self.assertEqual(out[1:], [emit("Hello"), DONE] * 2)
+
+    def test_late_metric(self):
+        """A metric recorded once its item was answered is dropped: it would fail the next item's delivery."""
+        seen = []
+
+        def fn(ctx, payload):
+            seen.append(ctx)
+            seen[0].metric("pages", payload)
+
+        _, out, log = serve(millstream._one(fn), HELLO, item(1), item(2))
+        self.assertEqual([m["type"] for m in out], ["ready", "metric", "done", "done"])
+        self.assertIn("metric pages dropped", log)
+
     def test_metric(self):
         def fn(ctx, payload):
             ctx.metric("pages", 12, {"source": "portal"})
@@ -156,6 +183,9 @@ class ContextValues(unittest.TestCase):
         for value in (float("nan"), float("inf"), True, "12", None):
             (answer,) = one(lambda ctx, p, v=value: ctx.metric("pages", v))
             self.assertIn("is not a finite number", answer["message"])
+        for name, labels in ((5, None), ("pages", {"page": 3}), ("pages", {1: "a"}), ("pages", ["a"])):
+            (answer,) = one(lambda ctx, p, n=name, q=labels: ctx.metric(n, 1, q))
+            self.assertIn("TypeError", answer["message"])
 
 
 class Artifacts(unittest.TestCase):
@@ -176,6 +206,17 @@ class Artifacts(unittest.TestCase):
 
         want = [{"name": "a.txt", "path": "out/a.txt"}, {"name": "b.txt", "path": "out/a.txt"}]
         self.assertEqual(one(fn, workdir=self.dir), [emit(1, artifacts=want), DONE])
+
+    def test_workdir_under_another_name(self):
+        alias = self.dir + "-alias"
+        os.symlink(self.dir, alias)
+        self.addCleanup(os.unlink, alias)
+        path = os.path.join(os.path.realpath(self.dir), "out", "a.txt")
+        answer = one(lambda ctx, p: ctx.artifact("a", path), workdir=alias)
+        self.assertEqual(answer, [DONE])
+        link = os.path.join(os.path.realpath(self.dir), "link")
+        answer = one(lambda ctx, p: ctx.artifact("a", link), workdir=alias)
+        self.assertIn("is not a regular file", answer[0]["message"])
 
     def test_refused(self):
         for name, path, workdir, want in (
@@ -232,8 +273,10 @@ class Lifecycle(unittest.TestCase):
             import subprocess
             import millstream
 
+            print("loading")
+
             def fn(ctx, payload):
-                print("printed", payload)
+                print("printed", payload, "\\ud800")
                 subprocess.run(["sh", "-c", "echo child; cat"], check=True)
                 return payload
 
@@ -250,7 +293,7 @@ class Lifecycle(unittest.TestCase):
         out = [json.loads(line) for line in done.stdout.splitlines()]
         self.assertEqual((done.returncode, out), (0, [{"type": "ready"}, emit("é"), DONE, emit("b"), DONE]))
         log = done.stderr.decode().splitlines()
-        self.assertEqual((log.count("child"), log.count("printed b")), (2, 1))
+        self.assertEqual((log.count("child"), log.count("printed b \\ud800"), log[0]), (2, 1, "loading"))
 
 
 if __name__ == "__main__":

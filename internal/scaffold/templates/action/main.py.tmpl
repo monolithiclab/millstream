@@ -17,4 +17,5 @@ def greet(ctx, item):
     return {"greeting": "%s, %s!" % (greeting, item.get("name") or "world")}
 
 
-millstream.map(greet)
+if __name__ == "__main__":
+    millstream.map(greet)
