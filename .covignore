@@ -9,3 +9,5 @@
 /internal/store/postgres/pgtest/
 /internal/store/sqlite/sqlitetest/
 /internal/testdir/
+# The capacity benchmark and its action measure the built binary (make capacity).
+/internal/e2e/bench/

@@ -39,6 +39,7 @@ editor; `make docs` checks that every link here resolves.
 | [Contributing](development/contributing.md) | Requirements, the everyday commands, the gate, and how a change moves from spec to commit |
 | [Testing](development/testing.md) | The test suites, the time budget, the store conformance suite, end-to-end, recordings and UI tests |
 | [Soak test](development/soak.md) | The compressed week-long run of the Compose deployment under chaos, and its results |
+| [Capacity benchmark](development/capacity.md) | What `make capacity` measures, how, and how to read it |
 | [M5 exit scenario](development/m5-exit.md) | The end-to-end scenario that closes milestone M5: production evidence to accepted proposals |
 
 ## History and research

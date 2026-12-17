@@ -1,0 +1,30 @@
+name: Capacity
+
+# make capacity: the capacity figures docs/guides/deployment.md publishes, measured on a runner anyone can rerun them on.
+# Run it by hand at a milestone's close and after work on the store or the engine's loops:
+#   gh workflow run capacity.yml
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: capacity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go version
+      - run: make capacity
+      - if: always()
+        run: cat build/bench/report.md >> "$GITHUB_STEP_SUMMARY"

@@ -14,6 +14,7 @@ detail behind them.
 | `make test-scenarios` | `internal/e2e` under `-race`: the crash matrix, the chaos suites, the milestone scenarios | No (manual workflow) |
 | `make test-exit` | The M5 exit scenario alone, verbose, under the e2e lock, see [m5-exit.md](m5-exit.md) | No (in `test-scenarios`) |
 | `make soak` | The Compose deployment under chaos for `SOAK_DURATION` (30m), see [soak.md](soak.md) | No |
+| `make capacity` | One engine's capacity on SQLite and Postgres, see [capacity.md](capacity.md) | No; `make capacity-ci`, its memory check, is in CI |
 | `make test-ui`, `make test-ui-e2e` | The web UI's unit and Playwright suites, in containers | No (own CI jobs) |
 | `make test-sdk-python` | The Python SDK on Python 3.9, in a container | No (CI's `e2e` job) |
 | `make test-image`, `make test-deploy` | The image and the deployment files | No (CI's `image` job) |

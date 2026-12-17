@@ -55,7 +55,7 @@ lint: lint-sdk
 # past a CI runner's budget, so they are test-scenarios, run by hand and from the manual Scenarios workflow.
 # They run the built binaries, so the test cache cannot see changes to the code they exercise: -count=1.
 # PKG=<packages> runs those packages' tests alone, tagged and untagged, without -race or coverage: the iteration tier.
-# The heavy suites (test-e2e, test-scenarios, test-ui-e2e, soak) run under a machine-wide lock, a file in $TMPDIR
+# The heavy suites (test-e2e, test-scenarios, test-ui-e2e, soak, capacity) run under a machine-wide lock, a file in $TMPDIR
 # taken by scripts/e2elock (macOS has no flock(1)): several checkouts' runs queue, each saying whom it waits for,
 # instead of overloading the machine together. Each public target takes the lock and runs its *-locked twin.
 locked = @go run ./scripts/e2elock -- $(MAKE) --no-print-directory $@-locked
@@ -115,6 +115,22 @@ soak: ## Run the soak on the Compose deployment for SOAK_DURATION (30m), chaos e
 
 soak-locked: image
 	@SOAK_DURATION=$(SOAK_DURATION) SOAK_CHAOS=$(SOAK_CHAOS) go test -tags e2e -count=1 -timeout 0 -v -run '^TestSoak$$' ./internal/e2e
+
+# The capacity benchmark (internal/e2e/bench, spec section 16): finds the arrival rate one engine sustains on SQLite and
+# on Postgres, holds it for BENCH_DURATION, and writes build/bench/report.md. Not in make ci or test-e2e (it skips without
+# BENCH_DURATION). BENCH_RATE=<items/s> holds that rate instead of searching, BENCH_STORES=sqlite picks the store, and
+# BENCH_MAX_RSS_MB fails the run above that engine memory: capacity-ci is the short run CI makes.
+BENCH_DURATION ?= 5m
+
+.PHONY: capacity capacity-locked capacity-ci
+capacity: ## Measure the engine's capacity on SQLite and Postgres (BENCH_DURATION=5m at the rate found); report in build/bench/report.md
+	$(locked)
+
+capacity-locked:
+	@BENCH_DURATION=$(BENCH_DURATION) go test -tags e2e -count=1 -timeout 0 -v ./internal/e2e/bench
+
+capacity-ci: ## Check the engine's memory under a light benchmark load (spec section 6.5: 150 MB)
+	@$(MAKE) --no-print-directory capacity BENCH_DURATION=1m BENCH_RATE=20 BENCH_MAX_RSS_MB=150
 
 # The Python SDK's unit tests, on the oldest Python it supports: 3.9, what macOS ships as python3. The e2e suite runs the
 # scaffolded action on the machine's own python3.

@@ -84,6 +84,35 @@ func DSN(t testing.TB) string {
 	return "postgres://postgres@" + s.addr + "/" + name + "?sslmode=disable"
 }
 
+// Durable returns the DSN of an empty database on a server of its own that keeps Postgres's defaults, each commit
+// flushed to a volume: what a benchmark must measure, unlike the server DSN shares. Its password is in PGPASSWORD. The
+// container and its volume go when t ends.
+func Durable(t testing.TB) string {
+	t.Helper()
+	if err := docker("version", "--format", "{{.Server.Version}}"); err != nil {
+		t.Skip(errNoDocker)
+	}
+	id, err := dockerOutput("run", "-d", "--rm", "--label", label+"="+strconv.Itoa(os.Getpid()),
+		"-e", "POSTGRES_PASSWORD="+password, "-p", "127.0.0.1::5432", Image)
+	if err != nil {
+		t.Fatalf("start postgres: %v", err)
+	}
+	id = strings.TrimSpace(id)
+	t.Cleanup(func() { _ = docker("rm", "-f", "-v", id) })
+	port, err := dockerOutput("port", id, "5432/tcp")
+	if err != nil {
+		t.Fatalf("postgres port: %v", err)
+	}
+	addr := strings.TrimSpace(strings.SplitN(port, "\n", 2)[0])
+	c, err := connect("postgres://postgres:" + password + "@" + addr + "/postgres?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close(context.Background())
+	t.Setenv("PGPASSWORD", password)
+	return "postgres://postgres@" + addr + "/postgres?sslmode=disable"
+}
+
 // Database returns the name of the database dsn names, for the queries Admin runs about it.
 func Database(t testing.TB, dsn string) string {
 	t.Helper()
