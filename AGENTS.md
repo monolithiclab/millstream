@@ -9,9 +9,10 @@ how the suites work, and `make help` for every command.
 - The repo is meant to go open source: no customer, prospect or partner names anywhere, in docs, examples or
   commit messages. The reference example is the generic real estate pipeline.
 - Each milestone is implemented from its plan in `docs/plans/`.
-- The pipeline file format, the action protocol and the HTTP API are public contracts: a change to one updates the
-  spec in the same commit. For the API that is `internal/api/openapi.yaml` and spec section 12.1 together; the tests
-  fail on an undocumented route, a documented operation the server lacks, or a response that does not validate.
+- The pipeline file format, the action protocol and the HTTP API are public contracts: a change to one updates its
+  reference page, and the spec where the design changes, in the same commit; protocol rule numbers are never reused.
+  For the API that is `internal/api/openapi.yaml` and spec section 12.1 together; the tests fail on an undocumented
+  route, a documented operation the server lacks, or a response that does not validate.
 - A change to the `node --join` command or the environment file's keys updates `deploy/` and `docs/guides/deployment.md`
   in the same commit.
 
@@ -131,7 +132,10 @@ how the suites work, and `make help` for every command.
 | --- | --- |
 | `docs/specs/20261014.platform-design.md` | The platform design: concepts, file format, execution model, protocol, UI, deployment, milestones |
 | `docs/decisions.md` | Architecture decisions D1 onward |
-| `docs/reference/action-protocol.md` | The action protocol, for action authors and SDKs |
+| `docs/reference/action-protocol.md` | The specification of protocol 1: numbered rules, kept in step with `conformance.Rules` by a test |
+| `docs/reference/pipeline-file.md` | Every key of `pipeline.yaml`, checked against the parser; the spec's section 4 keeps the reasoning |
+| `docs/reference/environment-file.md` | Every key of the environment file, generated from its settings (`Test_environmentReference -update`) |
+| `docs/guides/when-not-to-use.md` | When Millstream is the wrong tool, and what to use instead |
 | `docs/guides/stock-actions.md` | The stock actions: config, defaults and outcomes |
 | `docs/guides/deployment.md` | Deployment: the image, Compose, systemd, security, backups and upgrades |
 | `docs/guides/quickstart.md` | The quickstart over the listings example (`init pipeline --from listings`): every command and output run for real |

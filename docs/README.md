@@ -12,6 +12,7 @@ editor; `make docs` checks that every link here resolves.
 | [Agents in production](guides/agents.md) | Run agent steps whose answers are validated, whose cost is bounded and whose behaviour improves: schemas, abstain and fallback, sandbox, budgets, transcripts, evals, proposals |
 | [Stock actions](guides/stock-actions.md) | Fetch URLs, write items to a file or post them to a webhook with the actions built into the binary: config, examples and outcomes |
 | [Deployment](guides/deployment.md) | Run Millstream on a server: the container image, Docker Compose, systemd, remote nodes, failover, security, retention, backups and upgrades |
+| [When Millstream is the wrong tool](guides/when-not-to-use.md) | Find out, before you invest in it, whether another kind of tool fits better, and which |
 | `millstream help` | Read the CLI guide and its topics in the terminal (source: [internal/cli/guide.md](../internal/cli/guide.md)) |
 
 ## Reference
@@ -19,7 +20,8 @@ editor; `make docs` checks that every link here resolves.
 | Page | Covers |
 | --- | --- |
 | [Action protocol](reference/action-protocol.md) | The specification of protocol 1, its rules numbered: write an action in any language, without an SDK |
-| [Pipeline file](specs/20261014.platform-design.md#4-the-pipeline-file) | Every key of `pipeline.yaml`, action manifests, variables, secrets, triggers and streams (spec section 4) |
+| [Pipeline file](reference/pipeline-file.md) | Every key of `pipeline.yaml` with its type and default, the expressions, and what `millstream check` reports |
+| [Environment file](reference/environment-file.md) | Every key of `millstream.yaml` with its default and its `MILLSTREAM_*` variable, generated from the code |
 | [HTTP API](../internal/api/openapi.yaml) | The OpenAPI document of `/api/v1`, also served by a running engine at `/api/v1/openapi.yaml` |
 | [CLI](reference/cli.md) | Every command, its flags and examples, generated from the commands; `millstream <command> --help` prints the same |
 

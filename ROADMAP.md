@@ -258,6 +258,10 @@ first is missing: identity, an accountable owner per agent, and records their ow
   Lines artifact of the run's items, then grouping by key or by time window (D16). Requested on 2026-12-17:
   [need, behaviour and acceptance criteria](docs/research/20261217.run-aggregation-request.md).
 - Weighted priorities between pipelines, and rate pools shared across pipelines.
+- Keys the pipeline file accepts and nothing reads: a stream's `schema` and the top-level `improve`. Use them, or drop
+  them in the next breaking version of the format. `check` should also parse a trigger's `cron` and `tz`, which fail
+  only in the engine's log today.
+- A variable giving actions the path of the package's `assets/` (the spec once named `MILLSTREAM_ASSETS`).
 - Action process resource limits, memory monitoring and recycling (memory and CPU limits for containers, RSS
   sampling, recycling by memory or item count).
 

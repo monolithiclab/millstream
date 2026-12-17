@@ -11,7 +11,7 @@ Every command takes these.
 
 | Flag | Help |
 | --- | --- |
-| `--db=DSN` | Store DSN, overriding store.dsn: sqlite://<path> (created with its directory) or postgres://host/db (default: sqlite://.millstream/millstream.db). |
+| `--db=DSN` | Store DSN, overriding store.dsn: sqlite://\<path> (created with its directory) or postgres://host/db (default: sqlite://.millstream/millstream.db). |
 | `--env-file=ENV_FILE` | Environment file (default: $MILLSTREAM_ENV_FILE, else ./millstream.yaml when it exists); millstream init environment writes one. |
 | `--server=URL` | Change state through the API of the engine serving at this URL (default: $MILLSTREAM_SERVER; token: $MILLSTREAM_TOKEN). |
 | `--color=auto\|always\|never` | Color the help: auto (on a terminal, unless NO_COLOR or TERM=dumb), always or never (default: $MILLSTREAM_COLOR, else auto). |
@@ -160,13 +160,13 @@ millstream test action <action> [flags]
 
 | Argument | Help |
 | --- | --- |
-| `<action>` | The action directory, holding tests/*.yaml, or a stock action, millstream/<name>, which only --conformance tests. |
+| `<action>` | The action directory, holding tests/*.yaml, or a stock action, millstream/\<name>, which only --conformance tests. |
 
 | Flag | Help |
 | --- | --- |
 | `--package=PACKAGE` | The package directory (default: the nearest directory above the action holding pipeline.yaml; without one, the action runs alone, unless it is an agent). |
 | `--harness-mode=replay\|record\|live` | Harness mode of an agent action's calls: replay, record or live (default: replay). |
-| `--harness-dir=HARNESS_DIR` | Recordings directory (default: <action>/tests/recordings). |
+| `--harness-dir=HARNESS_DIR` | Recordings directory (default: \<action>/tests/recordings). |
 | `--conformance` | Run the protocol conformance suite instead of the fixtures (exec and container actions). |
 | `--timeout=DURATION` | How long each conformance check waits for the action (default: 5s). |
 
@@ -186,7 +186,7 @@ millstream eval <action> [flags]
 | --- | --- |
 | `--package=PACKAGE` | The package directory (default: the nearest directory above the action holding pipeline.yaml). |
 | `--harness-mode=replay\|record\|live` | Harness mode of the agent's and the judge's calls: replay, record or live (default: replay). |
-| `--harness-dir=HARNESS_DIR` | Recordings directory (default: <action>/evals/recordings). |
+| `--harness-dir=HARNESS_DIR` | Recordings directory (default: \<action>/evals/recordings). |
 | `--case=CASE` | Run only this case. |
 
 ### `lock`
@@ -812,7 +812,7 @@ millstream evidence export --pipeline=PIPELINE [flags]
 | `--pipeline=PIPELINE` | The pipeline whose history the bundle samples. |
 | `--since=SINCE` | Sample the deliveries created within this duration (7d, 12h) (default: 30d). |
 | `--insight=INSIGHT` | Carry this insight alone and sample its step. |
-| `--out=OUT` | Where to write the bundle (default: <bundle id>.tar.gz here). |
+| `--out=OUT` | Where to write the bundle (default: \<bundle id>.tar.gz here). |
 
 #### `evidence import`
 

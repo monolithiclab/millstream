@@ -1005,8 +1005,10 @@ Stop the engine with Ctrl-C.
   SDK, one file beside it, nothing to install. In any other language, [the action
   protocol](../reference/action-protocol.md) is the whole contract, and `millstream test action . --conformance` checks
   an action against it.
-- **The design.** [The platform design](../specs/20261014.platform-design.md) covers every key of the pipeline file
-  (section 4), the execution model (5), actions (6), agents (7), review (8) and the CLI (13).
+- **Every key.** The [pipeline file](../reference/pipeline-file.md) and the
+  [environment file](../reference/environment-file.md) each have a reference page.
+- **The design.** [The platform design](../specs/20261014.platform-design.md) covers the execution model (section 5),
+  actions (6), agents (7), review (8) and the CLI (13).
 
 Command help: `millstream --help` lists the commands, `millstream <command> --help` shows one; `millstream help` is a
 short guide to the CLI for people and agents alike, the same text as
