@@ -2,7 +2,7 @@
 // is given. It stages the published pages, pointing their links to the rest of the repository at GitHub, builds them,
 // and fails on any link or anchor of the output that does not resolve.
 //
-//	go run ./scripts/buildsite -ref v0.2.0 -out build/site -- go run github.com/monolithiclab/gomddoc/cmd/gomddoc@v0.5.1
+//	go run ./scripts/buildsite -ref v0.2.0 -out build/site -- go tool -modfile=tools/site/go.mod gomddoc
 package main
 
 import (

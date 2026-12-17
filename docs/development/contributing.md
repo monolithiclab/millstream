@@ -71,7 +71,8 @@ test-release` runs the same build as a snapshot in CI first.
 
 ## The documentation site
 
-`docs.millstream.dev` is built from `docs/` by [gomddoc](https://gomddoc.com), at the version the `Makefile` pins.
+`docs.millstream.dev` is built from `docs/` by [gomddoc](https://gomddoc.com), pinned in
+`tools/site/go.mod`.
 
 - **Preview.** `make site`, then serve the result with any static file server, such as
   `python3 -m http.server -d build/site`. The links are absolute, so opening the files directly does not work.
@@ -81,7 +82,7 @@ test-release` runs the same build as a snapshot in CI first.
   research and the other specs stay on GitHub.
 - **Links.** Pages keep relative links, which work on GitHub. The build points those that leave the site at GitHub, and
   fails on any link or anchor of the site that does not resolve.
-- **What publishes it.** The release workflow's `site` job, for a stable tag, once `verify` has passed; its GitHub links
-  then name the tag. CI only builds it. The repository needs GitHub Pages with "GitHub Actions" as its source, the
-  custom domain `docs.millstream.dev`, a `github-pages` environment that accepts `v*` tags, and a DNS `CNAME` record
-  from that name to `monolithiclab.github.io`.
+- **What publishes it.** The release workflow's `site` and `deploy-site` jobs, for a stable tag, once `verify` has
+  passed; its GitHub links then name the tag. CI only builds it. The repository needs GitHub Pages with "GitHub Actions"
+  as its source, the custom domain `docs.millstream.dev`, a `github-pages` environment that accepts `v*` tags, and a DNS
+  `CNAME` record from that name to `monolithiclab.github.io`.

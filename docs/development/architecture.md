@@ -110,5 +110,5 @@ Support packages for tests (`internal/testdir`, `internal/failpoint`, the `*test
 | `examples/` | The fixture packages the tests build on (`m1-fixture`, `m2-fixture`, `m5-distill`) and the tutorial's stand-in model (`fakemodel`) |
 | `deploy/` | Docker Compose and systemd files, described by the [deployment guide](../guides/deployment.md) |
 | `scripts/` | The scripts behind make targets: docs check, test-time budget, image and deploy checks, the e2e lock, the documentation site |
-| `tools/` | Pinned linters (`tools/go.mod`) and release tooling (`tools/release/go.mod`) |
+| `tools/` | Pinned linters (`tools/go.mod`), release tooling (`tools/release/go.mod`) and the site generator (`tools/site/go.mod`) |
 | `Dockerfile`, `Dockerfile.release` | The image built from source (`make image`) and the one GoReleaser packages |

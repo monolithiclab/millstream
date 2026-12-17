@@ -188,7 +188,7 @@ streams:
 | --- | --- | --- | --- |
 | `retention` | duration | for ever | How long its items keep their payloads and artifacts. An expired item keeps its row, marked as expired |
 | `redact` | list of JSON pointers | none | Values hashed in exported evidence bundles |
-| `schema` | schema | none | Accepted, and read by nothing yet: the schemas checked are those of the actions and triggers writing the stream |
+| `schema` | schema | none | Accepted, and read by nothing yet: the schemas checked are those of the actions and triggers writing the stream. An error on a `trigger.<name>` entry: set the trigger's `inputSchema` |
 | `pipeline` | string | — | Imports: the pipeline to read from |
 | `stream` | string | — | Imports: its stream, trigger and dead-letter streams included. Required with `pipeline` |
 
@@ -349,7 +349,8 @@ The kinds are `slowStep`, `failureCluster`, `cost`, `reviewPattern`, `waste`, `d
 `millstream check` runs by itself, and before `run`, `serve` and `apply`, which stop on an error. Errors:
 
 - an action, trigger or stream that does not exist; a stream read that no step writes; a declared stream no step uses;
-- a step writing to a trigger's stream or an imported one; a `trigger.…` entry of `streams` without that trigger;
+- a step writing to a trigger's stream or an imported one; a `trigger.<name>` entry of `streams`
+  without that trigger, or with a `schema` or an import;
 - a cycle between steps;
 - a trigger whose `cron` or `tz` does not parse;
 - an expression that does not compile, or reads a variable or secret the file does not declare;

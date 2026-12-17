@@ -123,7 +123,8 @@ how the suites work, and `make help` for every command.
 - `Dockerfile`'s node stage digest equals `UI_NODE_IMAGE` in `ui/images.mk`; its runtime stage and
   `Dockerfile.release`'s stay in step. Every `FROM` is pinned by digest (`lint-pins`).
 - GoReleaser and syft are pinned in `tools/release/go.mod`, apart from the linters' `tools/go.mod`; bump them with
-  `go get -tool -modfile=tools/release/go.mod <module>@<version>`.
+  `go get -tool -modfile=tools/release/go.mod <module>@<version>`. gomddoc, which builds the documentation site
+  (`make site`), is pinned the same way in `tools/site/go.mod`.
 - `make test-image` and `make test-deploy` are not in `make ci`; CI's `image` job runs them.
 
 ## Documentation

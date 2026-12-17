@@ -123,7 +123,8 @@ The engine kills a process that has not exited after those 5 seconds.
 {"type":"ready"}
 ```
 
-- **R19** (action) MUST answer `hello` with `ready`, its first message, within 10 seconds. *Checks: `ready`.*
+- **R19** (action) MUST answer `hello` with `ready`, its first message, within 10 seconds of the start of its process.
+  *Checks: `ready`.*
 
 **`emit`** stages one output of the current delivery. `artifacts` lists files the action wrote under
 `MILLSTREAM_WORKDIR`, by path relative to it.
@@ -147,7 +148,7 @@ output that does not match is caught by the next step's input schema.
 
 - **R22** (action) SHOULD name its metrics in Prometheus snake_case, and MUST give each one a name and a finite number
   as `value`. *Not checked.*
-- **R23** (action) MUST report a `cost_usd` metric before it ends the delivery. *Not checked.*
+- **R23** (action) that spends money MUST report it as `cost_usd`, before it ends the delivery. *Not checked.*
 - **R24** (engine) MUST ignore a metric of the delivery answered last that arrives before the next one is answered,
   instead of treating it as a violation. A new attempt of the same delivery, handed to the same process, starts afresh:
   the metrics that follow its `item` are its own. *Not checked.*
@@ -157,6 +158,8 @@ The engine records an attempt's metrics with the attempt and rolls them up per m
 `queue_depth`…) is stored as `action_<name>`. One name has a meaning of its own: the `cost_usd` metrics of an attempt
 add up to its cost in US dollars, recorded on the delivery and its run and counted against the pipeline's budgets
 (platform design, sections 5.9 and 7.5). A late `cost_usd` is ignored like any late metric, so its spend would be lost.
+An attempt the engine ends itself (a crash, a timeout, a protocol violation, an artifact failing it under R50) reports
+no metrics, those already sent included, and is charged all that was reserved for it: for an agent, its `maxCostUsd`.
 
 **`done`** ends the delivery successfully. Its staged outputs are published now, all together. The optional
 `artifacts` lists the attempt's own files (see [Artifacts](#artifacts)), such as an agent's transcript.
@@ -190,16 +193,19 @@ Outputs it emitted for the delivery are discarded. The optional `artifacts` list
 - **R27** (action) MUST answer an `item` with any number of `emit` and `metric` messages, then one `done`, `error` or
   `abstain`, within the step's `timeout`. *Checks: `item-answer`.*
 - **R28** (action) MUST put the delivery's id in the `delivery` of each of those messages. *Checks: `item-answer`.*
-- **R29** (action) MUST write nothing once it has ended a delivery, until the next `item`, but a late `metric` of that
-  delivery. *Checks: `idle-silence`.*
+- **R29** (action) MUST write nothing between deliveries: from `ready` to the first `item`, and from the end of a
+  delivery to the next `item`, but a late `metric` of that delivery. *Checks: `idle-silence`.*
 - **R30** (action) MUST stay ready for another `item` after its answer, until `shutdown`.
   *Checks: `idle-silence`, `audit-item`.*
 
+The suite watches for R29 after an answer, not between `ready` and the first `item`.
+
 A process handles **one delivery at a time**; concurrency comes from running several processes.
 
-A process may be long-lived (the default for `exec` and `container` actions: it serves item after item) or
-per-item (the default for agents: one `hello`, one `item`, then `shutdown`), as the manifest's `lifecycle` says.
-An action written to this document works under both.
+A process may be long-lived (the default for `exec` and `container` actions: it serves item after item) or per-item (the
+default for agents: one `hello`, one `item`, then `shutdown`), as the
+[manifest](../specs/20261014.platform-design.md#61-manifest)'s `lifecycle` says. An action written to this document
+works under both.
 
 ## Errors and retries
 
@@ -268,8 +274,8 @@ outside Millstream anyway.
 - **R44** (engine) MUST send the same `idempotencyKey` on every attempt of a delivery, and another when a replay run
   processes the item again. *Not checked.*
 - **R45** (action) SHOULD, when it acts on another system (sending an email, writing to a CRM), declare
-  `effects: external` in its manifest and pass the key to that system, so that a retried request is recognised and not
-  applied twice. *Not checked.*
+  `effects: external` in its [manifest](../specs/20261014.platform-design.md#61-manifest) and pass the key to that
+  system, so that a retried request is recognised and not applied twice. *Not checked.*
 
 The key is a hash of the step, the item's id and the run's generation. A replay run (`millstream replay`) is a new
 generation. A dead-letter replay carries on the same delivery, and so does a hand-off to the fallback: both keep the
@@ -281,8 +287,9 @@ Files go through `MILLSTREAM_WORKDIR`, never through the protocol itself.
 
 - **R46** (engine) MUST empty the working directory before every `item`, then place each of the item's artifacts at
   `in/<name>` and list them in `artifacts` with that path. *Not checked.*
-- **R47** (action) MUST write a file before it ends the delivery, anywhere under the working directory, to name it in
-  the `artifacts` of a message. *Not checked.*
+- **R47** (action) MUST have written a file it names in `artifacts`, anywhere under the working directory, before it
+  ends the delivery, and MUST leave it unchanged until the next `item` or `shutdown`: the node opens it after the
+  answer. *Not checked.*
 - **R48** (action) MUST give each artifact a file name as `name`: not empty, at most 255 bytes, not `.` or `..`,
   without `/`, `\` or a NUL byte, and distinct among one output's artifacts, or among the attempt's. *Not checked.*
 - **R49** (action) MUST give as `path` a relative path that stays inside the working directory, passes through no
@@ -320,7 +327,7 @@ transcript tests cover.
 | --- | --- | --- |
 | `ready` | R19 | `hello` is answered by `ready`, first, within the timeout |
 | `unknown-keys` | R9 | A `hello` and an `item` carrying a key the action cannot know are answered as usual |
-| `audit-item` | R30, R42 | An `item` carrying `audit: true`, the second of its process, is answered as usual |
+| `audit-item` | R30, R42 | An `item` carrying `audit: true`, the second of its process, is answered as usual; the reason counts the metrics ignored for naming the first |
 | `framing` | R2, R6, R8 | Every line the suite reads, in every process, is a JSON object of a type an action writes, of at most 8 MiB |
 | `item-answer` | R27, R28 | An `item` gets `done`, `error` or `abstain` within the timeout, every `emit` and `metric` for its delivery |
 | `keyed-outputs` | R21 | Several outputs of a delivery carry distinct keys (skipped with fewer than two) |

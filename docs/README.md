@@ -20,6 +20,7 @@ editor; `make docs` checks that every link here resolves.
 | Page | Covers |
 | --- | --- |
 | [Action protocol](reference/action-protocol.md) | The specification of protocol 1, its rules numbered: write an action in any language, without an SDK |
+| [Action manifest](specs/20261014.platform-design.md#61-manifest) | The keys of `action.yaml`: kind, effects, schemas, lifecycle and runtime (platform design, section 6.1) |
 | [Pipeline file](reference/pipeline-file.md) | Every key of `pipeline.yaml` with its type and default, the expressions, and what `millstream check` reports |
 | [Environment file](reference/environment-file.md) | Every key of `millstream.yaml` with its default and its `MILLSTREAM_*` variable, generated from the code |
 | [HTTP API](../internal/api/openapi.yaml) | The OpenAPI document of `/api/v1`, also served by a running engine at `/api/v1/openapi.yaml` |

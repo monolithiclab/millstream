@@ -2,9 +2,9 @@ version: 2
 
 # Minor and patch bumps land as one PR per ecosystem; only majors get individual review.
 updates:
-  # The engine, the Go SDK and the two tools modules (linters; GoReleaser and syft).
+  # The engine, the Go SDK and the three tools modules (linters; GoReleaser and syft; gomddoc).
   - package-ecosystem: gomod
-    directories: ["/", "/sdk/go", "/tools", "/tools/release"]
+    directories: ["/", "/sdk/go", "/tools", "/tools/release", "/tools/site"]
     schedule:
       interval: weekly
       day: monday

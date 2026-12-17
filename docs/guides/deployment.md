@@ -476,4 +476,9 @@ refuses a migrated database, so keep the dump until you are sure of the upgrade:
    placed by the active one, so an older node may lease one that must be signed. It never runs it, but each time costs
    the delivery an attempt.
 
+**After v0.1.1**, `check` and `apply` refuse a trigger whose `cron` or `tz` does not parse. An apply checks the other
+active pipelines too, so one already stored with such a trigger makes every apply fail until it is fixed. It never fired
+on schedule before either: before the upgrade, look for `scheduler: cron trigger` errors in the engine's log, and apply
+the corrected package of that pipeline first after it.
+
 Pin images by digest in `.env` (`ghcr.io/monolithiclab/millstream@sha256:…`), so an upgrade is a reviewed change.

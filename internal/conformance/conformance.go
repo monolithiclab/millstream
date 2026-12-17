@@ -280,7 +280,11 @@ func (s *suite) unknownKeys(ctx context.Context) {
 		s.set(CheckAuditItem, Fail, "item marked audit: %v", err)
 		return
 	}
-	s.set(CheckAuditItem, Pass, "item marked audit answered: %s", ans)
+	late := ""
+	if ans.late > 0 { // late ones, or metrics tagged with the wrong delivery: the engine cannot tell either
+		late = fmt.Sprintf("; %d metric(s) ignored for naming the previous delivery", ans.late)
+	}
+	s.set(CheckAuditItem, Pass, "item marked audit answered: %s%s", ans, late)
 }
 
 // malformedConfig sends a null config, then one whose every value has an unexpected type: the process must take
@@ -508,6 +512,7 @@ func (p *process) handshake(hello protocol.Message) (time.Duration, error) {
 type answer struct {
 	emits   []protocol.Emit
 	metrics int
+	late    int // metrics ignored for naming the previous delivery
 	err     *protocol.Error
 	abstain *protocol.Abstain
 }
@@ -542,6 +547,7 @@ func (p *process) deliver(item protocol.Message) (answer, error) {
 			return ans, err
 		}
 		if p.late(m) {
+			ans.late++
 			continue
 		}
 		var about string

@@ -1,7 +1,7 @@
 # The capacity benchmark
 
 `make capacity` measures what one engine sustains, for the figures [the deployment
-guide](../guides/deployment.md#capacity) publishes (D26, spec section 16). It is `TestBench` (`internal/e2e/bench`,
+guide](../guides/deployment.md) publishes (D26, spec section 16). It is `TestBench` (`internal/e2e/bench`,
 behind the `e2e` tag, skipped unless `BENCH_DURATION` is set).
 
 ```sh

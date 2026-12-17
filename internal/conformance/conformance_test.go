@@ -39,7 +39,7 @@ func TestRunInProcess(t *testing.T) {
 			CheckAuditItem: Skip + " needs unknown-keys",
 		}},
 		{"lateMetric", map[string]string{ // ignored by the engine until the next item is answered
-			CheckIdleSilence: Pass, CheckUnknownKeys: Pass, CheckAuditItem: Pass,
+			CheckIdleSilence: Pass, CheckUnknownKeys: Pass, CheckAuditItem: Pass + " 1 metric(s) ignored",
 		}},
 		{"unstartable", map[string]string{ // every process fails to start
 			CheckReady: Fail, CheckAuditItem: Skip + " needs unknown-keys", CheckUnknownKeys: Fail,

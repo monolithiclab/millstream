@@ -31,7 +31,22 @@ jobs:
       - run: shellcheck --version
       # The whole gate, exactly as run locally.
       - run: make ci
-      # The documentation site builds and its links resolve; release.yml deploys it.
+
+  # The documentation site builds and its links resolve. Not on a tag: release.yml builds it there, after the release, and
+  # a broken page must not hold one up.
+  site:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - run: make site
 
   # The e2e-tagged suite: built binaries, real processes, Docker. Slow, so a job of its own. internal/e2e (the crash
