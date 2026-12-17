@@ -74,18 +74,18 @@ test-release` runs the same build as a snapshot in CI first.
 
 ## The documentation site
 
-The documentation is published on [millstream.dev](https://millstream.dev), under `/docs/`, from this repository's
-`docs/`. The website's repository holds a copy, which its `make docs-sync` makes with `scripts/buildsite -markdown`
-from a release tag and nobody edits: a correction is made here, and reaches the site with the next release. `make site`
-builds the pages here with [gomddoc](https://gomddoc.com), pinned in `tools/site/go.mod`, to check that they render; CI
-runs it too, except on a tag.
+The index, the guides and the reference are published on [millstream.dev](https://millstream.dev), under `/docs/`, from
+this repository's `docs/`. The website's repository holds a copy, which its `make docs-sync` makes with
+`scripts/buildsite -markdown` from a release tag and nobody edits: a correction is made here, and reaches the site with
+the next release. `make site` builds the pages here with [gomddoc](https://gomddoc.com), pinned in `tools/site/go.mod`,
+to check that they render; CI runs it too, except on a tag.
 
 - **Preview.** `make site`, then serve the result with any static file server, such as
   `python3 -m http.server -d build/site`. The links are absolute, so opening the files directly does not work.
-- **What it holds.** The list at the top of `scripts/buildsite/main.go`: the guides, the reference, these development
-  pages, the decisions and the platform design, in the order of the navigation. A new page in `docs/guides/`,
-  `docs/reference/` or `docs/development/` is included without a change, after the pages listed. Plans, reviews,
-  research and the other specs stay on GitHub.
+- **What it holds.** `published`, at the top of `scripts/buildsite/main.go`: the index, the guides and the reference,
+  in the order of the navigation. A new page in `docs/guides/` or `docs/reference/` is included without a change, after
+  the pages listed. Everything else stays on GitHub, where the published pages link to it. `make site` also builds
+  these development pages, the decisions and the platform design (`checked`), to check their links and anchors.
 - **Addresses.** A page's is its path under `docs/`. One that is renamed, moved or removed leaves its former address in
   `moved`, in the same file, which redirects it.
 - **Front matter.** The build writes it: the title from the heading, the description from the first sentence, which

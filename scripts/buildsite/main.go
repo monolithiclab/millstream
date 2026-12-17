@@ -1,8 +1,9 @@
 // Command buildsite prepares docs/ for millstream.dev, whose own build publishes it: it takes the published pages, gives
 // each a front matter, and points their links to the rest of the repository at GitHub.
 //
-// With -markdown it writes those pages, which the website holds a copy of under its docs/. Otherwise it builds them with
-// gomddoc, run as the command it is given, and fails on any link or anchor of the output that does not resolve.
+// With -markdown it writes those pages, which the website holds a copy of under its docs/. Otherwise it builds them, and
+// the pages read on GitHub only, with gomddoc, run as the command it is given, and fails on any link or anchor of the
+// output that does not resolve.
 //
 //	go run ./scripts/buildsite -ref v0.2.0 -out ../site/docs -markdown
 //	go run ./scripts/buildsite -ref v0.2.0 -out build/site -- go tool -modfile=tools/site/go.mod gomddoc
@@ -32,7 +33,7 @@ const (
 )
 
 // published are the pages of the site, in the order of its navigation: files, and directories whose other pages follow
-// in alphabetical order. Plans, reviews, research, design and the other specs stay on GitHub.
+// in alphabetical order. The others are read on GitHub.
 var published = []string{
 	"docs/README.md",
 	"docs/guides/quickstart.md",
@@ -52,14 +53,13 @@ var published = []string{
 	"docs/reference/action-protocol.md",
 	"docs/reference/cli.md",
 	"docs/reference",
-	"docs/development/architecture.md",
-	"docs/development/contributing.md",
-	"docs/development",
-	"docs/decisions.md",
-	designPage,
 }
 
-// designPage is the platform design, published at the root of the site without its date.
+// checked are pages the site leaves to GitHub, built with the published ones to check their links and the anchors that
+// the published ones link to.
+var checked = []string{"docs/development", "docs/decisions.md", designPage}
+
+// designPage is the platform design, built at the root of the site without its date.
 const designPage = "docs/specs/20261014.platform-design.md"
 
 // moved are the former addresses of pages under millstream.dev/docs/: each redirects to the page that took it over. A
@@ -114,7 +114,11 @@ func run(ref, out string, markdown bool, gomddoc []string, stdout, stderr io.Wri
 	if err != nil {
 		return err
 	}
-	staged, err := stage(docs, ref)
+	pages := published
+	if !markdown {
+		pages = slices.Concat(published, checked)
+	}
+	staged, err := stage(docs, pages, ref)
 	if err != nil {
 		return err
 	}
@@ -153,10 +157,11 @@ func run(ref, out string, markdown bool, gomddoc []string, stdout, stderr io.Wri
 	return err
 }
 
-// stage returns the source of the site from the files of docs/, by their paths in the repository.
-func stage(docs map[string][]byte, ref string) (map[string][]byte, error) {
-	places := map[string]string{} // published page, by its path in the repository, to its staged path
-	for _, p := range published {
+// stage returns the source of a site of the listed pages from the files of docs/, by their paths in the repository.
+func stage(docs map[string][]byte, listed []string, ref string) (map[string][]byte, error) {
+	places := map[string]string{} // page of the site, by its path in the repository, to its staged path
+	first := map[string]int{}     // the number of a directory's first page
+	for _, p := range listed {
 		pages := []string{p}
 		if !strings.HasSuffix(p, ".md") {
 			pages = pages[:0]
@@ -168,10 +173,14 @@ func stage(docs map[string][]byte, ref string) (map[string][]byte, error) {
 		}
 		for _, page := range pages {
 			if _, ok := docs[page]; !ok {
-				return nil, fmt.Errorf("%s is published and does not exist", page)
+				return nil, fmt.Errorf("%s is listed and does not exist", page)
 			}
 			if _, done := places[page]; !done {
-				places[page] = place(page, len(places))
+				n := len(places)
+				if _, ok := first[path.Dir(page)]; !ok {
+					first[path.Dir(page)] = n
+				}
+				places[page] = place(page, n, first[path.Dir(page)])
 			}
 		}
 	}
@@ -232,9 +241,9 @@ func frontMatter(title, body string, moved []string) string {
 	return b.String()
 }
 
-// place is where the nth published page is staged. gomddoc sorts its navigation by file name, so each name starts with
-// a number, which unordered takes out again.
-func place(page string, n int) string {
+// place is where the nth page is staged, in a directory whose first page is the given one. gomddoc
+// sorts its navigation by file name, so each name starts with a number, which unordered takes out again.
+func place(page string, n, first int) string {
 	dir, name := path.Split(strings.TrimPrefix(page, "docs/"))
 	switch page {
 	case "docs/README.md":
@@ -243,7 +252,6 @@ func place(page string, n int) string {
 		dir, name = "", "platform-design.md"
 	}
 	if dir != "" {
-		first := slices.IndexFunc(published, func(p string) bool { return path.Dir(p) == path.Dir(page) })
 		dir = number(first) + dir
 	}
 	return dir + number(n) + name
@@ -262,7 +270,7 @@ var (
 	external = regexp.MustCompile(`^([a-z][a-z0-9+.-]*:|//)`)
 )
 
-// relink rewrites the relative links of a page: to the staged path of a published page, else to the file on GitHub.
+// relink rewrites the relative links of a page: to the staged path of a page of the site, else to the file on GitHub.
 func relink(text, page string, places map[string]string, ref string) string {
 	relinked := func(s string) string {
 		return mdLink.ReplaceAllStringFunc(s, func(m string) string {

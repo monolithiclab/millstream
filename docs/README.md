@@ -31,6 +31,9 @@ editor as on [millstream.dev](https://millstream.dev).
 | [HTTP API](../internal/api/openapi.yaml) | The OpenAPI document of `/api/v1`, also served by a running engine at `/api/v1/openapi.yaml` |
 | [CLI](reference/cli.md) | Every command, its flags and examples, generated from the commands; `millstream <command> --help` prints the same |
 
+The rest is for whoever changes Millstream or wants the reasoning behind it, and is read on GitHub: millstream.dev holds
+the guides and the reference.
+
 ## Understand the design
 
 | Page | Covers |

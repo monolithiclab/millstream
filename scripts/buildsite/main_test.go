@@ -13,10 +13,11 @@ import (
 	"testing"
 )
 
-// docsOf returns a docs tree with every published page, each with a title, text replacing some.
+// docsOf returns a docs tree with every listed page, each with a title, text replacing some.
 func docsOf(text map[string]string) map[string][]byte {
-	docs := map[string][]byte{"docs/guides/zebra.md": []byte("# Zebra\n"), "docs/plans/p.md": []byte("# Plan\n")}
-	for _, p := range published {
+	docs := map[string][]byte{"docs/guides/zebra.md": []byte("# Zebra\n"), "docs/plans/p.md": []byte("# Plan\n"),
+		"docs/development/d.md": []byte("# Dev\n")}
+	for _, p := range slices.Concat(published, checked) {
 		if strings.HasSuffix(p, ".md") {
 			docs[p] = []byte("# " + p + "\n")
 		}
@@ -35,7 +36,7 @@ func TestStage(t *testing.T) {
 		"docs/guides/quickstart.md": "# Quick\n[a](deployment.md#tls) [b](../README.md) [c](#here). [d](https://x.example/a.md)\n" +
 			"[`e`](../reference/cli.md) [f](../../ROADMAP.md) [g](../plans/) `[h](cli.md)` [i](../specs/20261014.platform-design.md#4-x)\n" +
 			"```\n[j](cli.md)\n```\n[k](../plans/p.md#l)\n",
-	}), "v1.0.0")
+	}), slices.Concat(published, checked), "v1.0.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func TestStage(t *testing.T) {
 		"guides/self-improvement.md", "guides/stock-actions.md", "guides/deployment.md", "guides/security.md",
 		"guides/when-not-to-use.md", "guides/zebra.md", "reference/README.md", "reference/pipeline-file.md",
 		"reference/environment-file.md", "reference/action-protocol.md", "reference/cli.md", "development/README.md",
-		"development/architecture.md", "development/contributing.md", "decisions.md", "platform-design.md"}
+		"development/d.md", "decisions.md", "platform-design.md"}
 	if !slices.Equal(order, want) {
 		t.Errorf("staged in the order\n%v, want\n%v", order, want)
 	}
@@ -67,15 +68,15 @@ func TestStage(t *testing.T) {
 	}
 
 	for page := range moved {
-		if _, ok := docsOf(nil)[page]; !ok {
+		if !slices.Contains(published, page) {
 			t.Errorf("addresses moved to %s, which is not published", page)
 		}
 	}
 
 	docs := docsOf(nil)
 	delete(docs, "docs/decisions.md")
-	if _, err := stage(docs, "main"); err == nil || !strings.Contains(err.Error(), "docs/decisions.md is published") {
-		t.Errorf("a published page that does not exist: %v", err)
+	if _, err := stage(docs, checked, "main"); err == nil || !strings.Contains(err.Error(), "docs/decisions.md is listed") {
+		t.Errorf("a listed page that does not exist: %v", err)
 	}
 }
 
@@ -106,10 +107,10 @@ func TestRunRefuses(t *testing.T) {
 	}
 }
 
-// TestMarkdown: -markdown writes the pages, without gomddoc's configuration or the numbers of the order.
+// TestMarkdown: -markdown writes the published pages only, the others linked on GitHub, without gomddoc's configuration or the numbers of the order.
 func TestMarkdown(t *testing.T) {
 	t.Chdir(t.TempDir())
-	docs := docsOf(map[string]string{"docs/decisions.md": "# D\n\nDate: 2026.\n\nSee [a `b`](guides/agents.md). More.\n"})
+	docs := docsOf(map[string]string{"docs/README.md": "# D\n\nDate: 2026.\n\nSee [a `b`](decisions.md#d1). More.\n"})
 	if err := errors.Join(write(".", docs), run("v1.0.0", "out", true, nil, io.Discard, io.Discard)); err != nil {
 		t.Fatal(err)
 	}
@@ -117,11 +118,13 @@ func TestMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page := string(got["decisions.md"]); !strings.HasPrefix(page, "---\ntitle: \"D\"\ndescription: \"See a b.\"\n---\n\n# D\n") {
-		t.Errorf("decisions written as\n%s", page)
+	if page := string(got["README.md"]); !strings.HasPrefix(page, "---\ntitle: \"D\"\ndescription: \"See a b.\"\n---\n\n# D\n") ||
+		!strings.Contains(page, "]("+github+"/blob/v1.0.0/docs/decisions.md#d1)") {
+		t.Errorf("index written as\n%s", page)
 	}
 	for p, data := range got {
-		if path.Ext(p) != ".md" || numbers.MatchString(p) || numbers.Match(data) {
+		if path.Ext(p) != ".md" || p != "README.md" && path.Dir(p) != "guides" && path.Dir(p) != "reference" ||
+			numbers.MatchString(p) || numbers.Match(data) {
 			t.Errorf("%s is not a page ready to publish", p)
 		}
 	}
