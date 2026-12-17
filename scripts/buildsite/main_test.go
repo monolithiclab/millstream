@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,7 +32,7 @@ func docsOf(text map[string]string) map[string][]byte {
 func TestStage(t *testing.T) {
 	t.Parallel()
 	staged, err := stage(docsOf(map[string]string{
-		"docs/guides/quickstart.md": "# Quick\n[a](deployment.md#tls) [b](../README.md) [c](#here) [d](https://x.example/a.md)\n" +
+		"docs/guides/quickstart.md": "# Quick\n[a](deployment.md#tls) [b](../README.md) [c](#here). [d](https://x.example/a.md)\n" +
 			"[`e`](../reference/cli.md) [f](../../ROADMAP.md) [g](../plans/) `[h](cli.md)` [i](../specs/20261014.platform-design.md#4-x)\n" +
 			"```\n[j](cli.md)\n```\n[k](../plans/p.md#l)\n",
 	}), "v1.0.0")
@@ -42,7 +44,8 @@ func TestStage(t *testing.T) {
 		order = append(order, numbers.ReplaceAllString(p, ""))
 	}
 	want := []string{".gomddoc/config.yml", "README.md", "guides/README.md", "guides/quickstart.md",
-		"guides/getting-started.md", "guides/agents.md", "guides/stock-actions.md", "guides/deployment.md",
+		"guides/getting-started.md", "guides/examples.md", "guides/agents.md", "guides/review.md", "guides/observability.md",
+		"guides/self-improvement.md", "guides/stock-actions.md", "guides/deployment.md", "guides/security.md",
 		"guides/when-not-to-use.md", "guides/zebra.md", "reference/README.md", "reference/pipeline-file.md",
 		"reference/environment-file.md", "reference/action-protocol.md", "reference/cli.md", "development/README.md",
 		"development/architecture.md", "development/contributing.md", "decisions.md", "platform-design.md"}
@@ -51,7 +54,9 @@ func TestStage(t *testing.T) {
 	}
 	site := unordered(staged)
 	const gh = "https://github.com/monolithiclab/millstream/"
-	if got, want := string(site["guides/quickstart.md"]), "# Quick\n[a](deployment.md#tls) [b](../README.md) [c](#here) "+
+	if got, want := string(site["guides/quickstart.md"]), "---\ntitle: \"Quick\"\n"+
+		"description: \"a b c.\"\nredirect_from: [\"/docs/getting-started\",\"/docs/getting-started.md\"]\n---\n\n"+
+		"# Quick\n[a](deployment.md#tls) [b](../README.md) [c](#here). "+
 		"[d](https://x.example/a.md)\n[`e`](../reference/cli.md) [f]("+gh+"blob/v1.0.0/ROADMAP.md) "+
 		"[g]("+gh+"tree/v1.0.0/docs/plans) `[h](cli.md)` [i](../platform-design.md#4-x)\n"+
 		"```\n[j](cli.md)\n```\n[k]("+gh+"blob/v1.0.0/docs/plans/p.md#l)\n"; got != want {
@@ -59,6 +64,12 @@ func TestStage(t *testing.T) {
 	}
 	if got := string(site["guides/README.md"]); !strings.HasPrefix(got, "# Guides\n\n- [Quick](quickstart.md)\n- [") {
 		t.Errorf("index of guides:\n%s", got)
+	}
+
+	for page := range moved {
+		if _, ok := docsOf(nil)[page]; !ok {
+			t.Errorf("addresses moved to %s, which is not published", page)
+		}
 	}
 
 	docs := docsOf(nil)
@@ -86,12 +97,33 @@ func TestCheck(t *testing.T) {
 // TestRunRefuses: without a gomddoc command, or over an existing directory, run builds nothing.
 func TestRunRefuses(t *testing.T) {
 	t.Parallel()
-	if err := run("main", "x", nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "usage") {
+	if err := run("main", "x", false, nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "usage") {
 		t.Errorf("without a command: %v", err)
 	}
-	if err := run("main", ".", []string{"true"}, io.Discard, io.Discard); err == nil ||
+	if err := run("main", ".", true, nil, io.Discard, io.Discard); err == nil ||
 		!strings.Contains(err.Error(), "exists") {
 		t.Errorf("over a directory: %v", err)
+	}
+}
+
+// TestMarkdown: -markdown writes the pages, without gomddoc's configuration or the numbers of the order.
+func TestMarkdown(t *testing.T) {
+	t.Chdir(t.TempDir())
+	docs := docsOf(map[string]string{"docs/decisions.md": "# D\n\nDate: 2026.\n\nSee [a `b`](guides/agents.md). More.\n"})
+	if err := errors.Join(write(".", docs), run("v1.0.0", "out", true, nil, io.Discard, io.Discard)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := read("out", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := string(got["decisions.md"]); !strings.HasPrefix(page, "---\ntitle: \"D\"\ndescription: \"See a b.\"\n---\n\n# D\n") {
+		t.Errorf("decisions written as\n%s", page)
+	}
+	for p, data := range got {
+		if path.Ext(p) != ".md" || numbers.MatchString(p) || numbers.Match(data) {
+			t.Errorf("%s is not a page ready to publish", p)
+		}
 	}
 }
 

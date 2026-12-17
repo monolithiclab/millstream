@@ -1,12 +1,16 @@
-// Command buildsite builds the documentation site from docs/ with gomddoc, run as the command it is given, to check that
-// the documentation renders: the website's own build publishes it on millstream.dev. It stages the published pages, pointing their links to the rest of the repository at GitHub, builds them,
-// and fails on any link or anchor of the output that does not resolve.
+// Command buildsite prepares docs/ for millstream.dev, whose own build publishes it: it takes the published pages, gives
+// each a front matter, and points their links to the rest of the repository at GitHub.
 //
+// With -markdown it writes those pages, which the website holds a copy of under its docs/. Otherwise it builds them with
+// gomddoc, run as the command it is given, and fails on any link or anchor of the output that does not resolve.
+//
+//	go run ./scripts/buildsite -ref v0.2.0 -out ../site/docs -markdown
 //	go run ./scripts/buildsite -ref v0.2.0 -out build/site -- go tool -modfile=tools/site/go.mod gomddoc
 package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -33,9 +37,14 @@ var published = []string{
 	"docs/README.md",
 	"docs/guides/quickstart.md",
 	"docs/guides/getting-started.md",
+	"docs/guides/examples.md",
 	"docs/guides/agents.md",
+	"docs/guides/review.md",
+	"docs/guides/observability.md",
+	"docs/guides/self-improvement.md",
 	"docs/guides/stock-actions.md",
 	"docs/guides/deployment.md",
+	"docs/guides/security.md",
 	"docs/guides/when-not-to-use.md",
 	"docs/guides",
 	"docs/reference/pipeline-file.md",
@@ -53,6 +62,23 @@ var published = []string{
 // designPage is the platform design, published at the root of the site without its date.
 const designPage = "docs/specs/20261014.platform-design.md"
 
+// moved are the former addresses of pages under millstream.dev/docs/: each redirects to the page that took it over. A
+// page that leaves its address is added here.
+var moved = map[string][]string{
+	"docs/guides/quickstart.md":         {"getting-started"},
+	"docs/guides/examples.md":           {"examples"},
+	"docs/guides/agents.md":             {"agents", "production-checklist"},
+	"docs/guides/review.md":             {"review"},
+	"docs/guides/observability.md":      {"observability"},
+	"docs/guides/self-improvement.md":   {"self-improvement"},
+	"docs/guides/deployment.md":         {"deployment"},
+	"docs/guides/security.md":           {"security"},
+	"docs/reference/pipeline-file.md":   {"pipelines"},
+	"docs/reference/action-protocol.md": {"action-protocol"},
+}
+
+const configFile = ".gomddoc/config.yml"
+
 // config is gomddoc's configuration. Its search needs a server, which a static site does not have.
 const config = `default_index: README.md
 meta:
@@ -67,27 +93,23 @@ theme:
 func main() {
 	ref := flag.String("ref", "main", "branch or tag the links to GitHub name")
 	out := flag.String("out", "build/site", "directory to create the site in")
+	markdown := flag.Bool("markdown", false, "write the prepared Markdown instead of building the site")
 	flag.Parse()
-	if err := run(*ref, *out, flag.Args(), os.Stdout, os.Stderr); err != nil {
+	if err := run(*ref, *out, *markdown, flag.Args(), os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "buildsite:", err)
 		os.Exit(1)
 	}
 }
 
-// run builds the site of the repository in the current directory into out, which must not exist, with the gomddoc
-// command.
-func run(ref, out string, gomddoc []string, stdout, stderr io.Writer) error {
-	if len(gomddoc) == 0 {
-		return errors.New("usage: buildsite [-ref ref] [-out dir] -- <gomddoc command>")
+// run writes the site of the repository in the current directory into out, which must not exist: its prepared Markdown,
+// or what the gomddoc command builds of it.
+func run(ref, out string, markdown bool, gomddoc []string, stdout, stderr io.Writer) error {
+	if markdown != (len(gomddoc) == 0) {
+		return errors.New("usage: buildsite [-ref ref] [-out dir] (-markdown | -- <gomddoc command>)")
 	}
 	if _, err := os.Stat(out); err == nil {
 		return fmt.Errorf("%s exists: remove it first", out)
 	}
-	tmp, err := os.MkdirTemp("", "millstream-site-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
 	docs, err := read("docs", "docs")
 	if err != nil {
 		return err
@@ -96,6 +118,16 @@ func run(ref, out string, gomddoc []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if markdown {
+		delete(staged, configFile)
+		_, err = fmt.Fprintf(stdout, "%s: %d pages of %s\n", out, len(staged), ref)
+		return errors.Join(write(out, unordered(staged)), err)
+	}
+	tmp, err := os.MkdirTemp("", "millstream-site-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
 	src, built := filepath.Join(tmp, "docs"), filepath.Join(tmp, "site")
 	if err := write(src, staged); err != nil {
 		return err
@@ -143,23 +175,61 @@ func stage(docs map[string][]byte, ref string) (map[string][]byte, error) {
 			}
 		}
 	}
-	out := map[string][]byte{".gomddoc/config.yml": []byte(config)}
+	out := map[string][]byte{configFile: []byte(config)}
 	for _, page := range slices.SortedFunc(maps.Keys(places), func(a, b string) int {
 		return cmp.Compare(places[a], places[b])
 	}) {
 		at, text := places[page], string(docs[page])
-		out[at] = []byte(relink(text, page, places, ref))
+		title, body, _ := strings.Cut(strings.TrimPrefix(text, "# "), "\n")
+		out[at] = []byte(frontMatter(title, body, moved[page]) + relink(text, page, places, ref))
 		if dir := path.Dir(at); dir != "." { // a page listing the directory's, which the breadcrumbs link to
 			index := dir + "/README.md"
 			if out[index] == nil {
 				name := path.Base(path.Dir(page))
 				out[index] = []byte("# " + strings.ToUpper(name[:1]) + name[1:] + "\n\n")
 			}
-			title, _, _ := strings.Cut(strings.TrimPrefix(text, "# "), "\n")
 			out[index] = append(out[index], "- ["+title+"]("+path.Base(at)+")\n"...)
 		}
 	}
 	return out, nil
+}
+
+// frontMatter is a page's title, its description (its first sentence, a spec's date aside), and its former addresses, with and
+// without the .md under which gomddoc serves a page's source.
+func frontMatter(title, body string, moved []string) string {
+	first, rest, _ := strings.Cut(strings.TrimSpace(comment.ReplaceAllString(body, "")), "\n\n")
+	if strings.HasPrefix(first, "Date:") {
+		first, _, _ = strings.Cut(rest, "\n\n")
+	}
+	if strings.HasPrefix(first, "#") {
+		first = ""
+	}
+	first = strings.ReplaceAll(linkText.ReplaceAllString(strings.Join(strings.Fields(first), " "), "$1"), "`", "")
+	if sentence, _, more := strings.Cut(first, ". "); more {
+		first = sentence + "."
+	}
+	fields := [][2]any{{"title", strings.ReplaceAll(title, "`", "")}, {"description", first}}
+	if len(moved) > 0 {
+		var from []string
+		for _, name := range moved {
+			from = append(from, "/docs/"+name, "/docs/"+name+".md")
+		}
+		fields = append(fields, [2]any{"redirect_from", from})
+	}
+	var b strings.Builder
+	b.WriteString("---\n")
+	for _, f := range fields {
+		if f[1] == "" {
+			continue
+		}
+		value, err := json.Marshal(f[1]) // JSON is YAML
+		if err != nil {
+			panic(err) // strings: cannot happen
+		}
+		fmt.Fprintf(&b, "%s: %s\n", f[0], value)
+	}
+	b.WriteString("---\n\n")
+	return b.String()
 }
 
 // place is where the nth published page is staged. gomddoc sorts its navigation by file name, so each name starts with
@@ -186,6 +256,8 @@ var (
 	numbers = regexp.MustCompile(`[Zz]z\d\d[- ]`)
 	// code matches what holds no link: fenced blocks, then code spans.
 	code     = regexp.MustCompile("(?ms)^[ \t]*```.*?^[ \t]*```[ \t]*$|`[^`\n]+`")
+	comment  = regexp.MustCompile(`(?s)<!--.*?-->`)
+	linkText = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
 	mdLink   = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 	external = regexp.MustCompile(`^([a-z][a-z0-9+.-]*:|//)`)
 )

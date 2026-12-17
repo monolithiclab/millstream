@@ -55,8 +55,11 @@ test-release` runs the same build as a snapshot in CI first.
 2. Tag `vX.Y.Z-rc.N`: a prerelease, with no Homebrew formula and no `latest` image tag.
 3. Check the workflow's `verify` job: signatures, the install script, a scaffolded action built against the proxy.
 4. First release only: set the GHCR package `millstream` public after the rc, so the image pulls without a login.
-5. Tag `vX.Y.Z`, which publishes the formula, moves `latest` and deploys the
-   [documentation site](#the-documentation-site).
+5. Tag `vX.Y.Z`, which publishes the formula and moves `latest`.
+6. Publish its documentation: in the website's repository, `make docs-sync REF=vX.Y.Z`, check the diff, `make ci`,
+   commit, then tag the website ([The documentation site](#the-documentation-site)). millstream.dev serves the
+   documentation of the last release it was synced to, so do this for every stable release, and never for a release
+   candidate.
 
 ## Writing documentation
 
@@ -71,9 +74,11 @@ test-release` runs the same build as a snapshot in CI first.
 
 ## The documentation site
 
-The documentation is published on [millstream.dev](https://millstream.dev) from this repository's `docs/`, by the
-website's own build. `make site` builds it here with [gomddoc](https://gomddoc.com), pinned in `tools/site/go.mod`, to
-check that it renders; CI runs it too, except on a tag.
+The documentation is published on [millstream.dev](https://millstream.dev), under `/docs/`, from this repository's
+`docs/`. The website's repository holds a copy, which its `make docs-sync` makes with `scripts/buildsite -markdown`
+from a release tag and nobody edits: a correction is made here, and reaches the site with the next release. `make site`
+builds the pages here with [gomddoc](https://gomddoc.com), pinned in `tools/site/go.mod`, to check that they render; CI
+runs it too, except on a tag.
 
 - **Preview.** `make site`, then serve the result with any static file server, such as
   `python3 -m http.server -d build/site`. The links are absolute, so opening the files directly does not work.
@@ -81,5 +86,9 @@ check that it renders; CI runs it too, except on a tag.
   pages, the decisions and the platform design, in the order of the navigation. A new page in `docs/guides/`,
   `docs/reference/` or `docs/development/` is included without a change, after the pages listed. Plans, reviews,
   research and the other specs stay on GitHub.
+- **Addresses.** A page's is its path under `docs/`. One that is renamed, moved or removed leaves its former address in
+  `moved`, in the same file, which redirects it.
+- **Front matter.** The build writes it: the title from the heading, the description from the first sentence, which
+  search results show. The pages have none.
 - **Links.** Pages keep relative links, which work on GitHub. The build points those that leave the site at GitHub, and
   fails on any link or anchor of the site that does not resolve.
