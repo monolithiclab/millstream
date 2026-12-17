@@ -2,7 +2,8 @@ name: Release
 
 # A v* tag: CI again (ci.yml, the snapshot included), then make release (GoReleaser: archives, SBOMs, signed
 # SHA256SUMS, the signed GHCR image and the Homebrew formula), then the release checked as a user gets it, on fresh
-# Linux and macOS runners. Tags are pushed only by hand, and only from main.
+# Linux and macOS runners, then, for a stable release, the documentation site. Tags are pushed only by hand, and only
+# from main.
 on:
   push:
     tags:
@@ -232,3 +233,36 @@ jobs:
           brew install monolithiclab/tap/millstream
           got=$("$(brew --prefix)/bin/millstream" version)
           [ "$got" = "millstream ${VERSION}" ] || { echo "::error::brew's millstream version printed '$got', want 'millstream ${VERSION}'"; exit 1; }
+
+  # docs.millstream.dev: the documentation of the last stable release, once it is verified.
+  site:
+    needs: verify
+    if: ${{ !contains(github.ref_name, '-') }}  # not for a prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read        # checkout
+      pages: write          # deploy to Pages
+      id-token: write       # prove to Pages which workflow deploys
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false  # let a deployment finish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # As in goreleaser: a poisoned cache would build what this job publishes.
+          cache: false
+      - run: make site SITE_REF="$GITHUB_REF_NAME"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/site
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

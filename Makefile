@@ -297,3 +297,12 @@ test-release: release-snapshot ## Build the GoReleaser snapshot and smoke-test i
 .PHONY: release
 release: release-tools
 	@$(GORELEASER) release --clean
+
+# The documentation site, docs.millstream.dev (docs/development/contributing.md). gomddoc runs from its module at this
+# version, not from PATH; SITE_REF is the branch or tag the site's links to GitHub name.
+GOMDDOC = github.com/monolithiclab/gomddoc/cmd/gomddoc@v0.5.1
+SITE_REF ?= main
+.PHONY: site
+site: ## Build the documentation site into build/site and check its links (gomddoc)
+	@rm -rf build/site
+	@go run ./scripts/buildsite -ref $(SITE_REF) -out build/site -- go run $(GOMDDOC)

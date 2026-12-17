@@ -31,8 +31,8 @@ that test it, or says that none does. The suite tests actions, so no rule of the
   values there. *Not checked.*
 - **R4** (engine) MUST set `MILLSTREAM_WORKDIR` to a directory of this process alone, where its input artifacts are
   placed and its output artifacts are written. *Not checked.*
-- **R5** (action) MUST NOT rely on any other variable of the node's environment; what it needs comes in `hello`.
-  *Not checked.*
+- **R5** (action) MUST NOT rely on a variable of the node's environment beyond those below; what it needs comes in
+  `hello`. *Not checked.*
 
 Standard error is free-form: the node re-emits each line with the run, step, item, delivery and attempt.
 

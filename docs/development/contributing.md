@@ -24,6 +24,7 @@ How to build Millstream, check a change, and land it. [Architecture](architectur
 | `make test-e2e PKG=./internal/foo/...` | The end-to-end tests of the packages a change touches |
 | `make test-ui` | The web UI's typecheck, lint and unit tests |
 | `make docs` | Checks every Markdown link and the 120-column wrap |
+| `make site` | Builds the documentation site into `build/site` and checks its links and anchors |
 
 The slow suites (`make test-e2e` in full, `make test-scenarios`, `make test-ui-e2e`, `make soak`, `make test-times`)
 run once a change is done or a milestone closes, not on every edit; [Testing](testing.md) says when each one is due.
@@ -54,7 +55,8 @@ test-release` runs the same build as a snapshot in CI first.
 2. Tag `vX.Y.Z-rc.N`: a prerelease, with no Homebrew formula and no `latest` image tag.
 3. Check the workflow's `verify` job: signatures, the install script, a scaffolded action built against the proxy.
 4. First release only: set the GHCR package `millstream` public after the rc, so the image pulls without a login.
-5. Tag `vX.Y.Z`, which publishes the formula and moves `latest`.
+5. Tag `vX.Y.Z`, which publishes the formula, moves `latest` and deploys the
+   [documentation site](#the-documentation-site).
 
 ## Writing documentation
 
@@ -66,3 +68,20 @@ test-release` runs the same build as a snapshot in CI first.
   and every relative link.
 - The repository is meant to go open source: no customer, prospect or partner names, in docs, examples or commit
   messages.
+
+## The documentation site
+
+`docs.millstream.dev` is built from `docs/` by [gomddoc](https://gomddoc.com), at the version the `Makefile` pins.
+
+- **Preview.** `make site`, then serve the result with any static file server, such as
+  `python3 -m http.server -d build/site`. The links are absolute, so opening the files directly does not work.
+- **What it holds.** The list at the top of `scripts/buildsite/main.go`: the guides, the reference, these development
+  pages, the decisions and the platform design, in the order of the navigation. A new page in `docs/guides/`,
+  `docs/reference/` or `docs/development/` is published without a change, after the pages listed. Plans, reviews,
+  research and the other specs stay on GitHub.
+- **Links.** Pages keep relative links, which work on GitHub. The build points those that leave the site at GitHub, and
+  fails on any link or anchor of the site that does not resolve.
+- **What publishes it.** The release workflow's `site` job, for a stable tag, once `verify` has passed; its GitHub links
+  then name the tag. CI only builds it. The repository needs GitHub Pages with "GitHub Actions" as its source, the
+  custom domain `docs.millstream.dev`, a `github-pages` environment that accepts `v*` tags, and a DNS `CNAME` record
+  from that name to `monolithiclab.github.io`.
