@@ -55,7 +55,7 @@ func TestStage(t *testing.T) {
 	site := unordered(staged)
 	const gh = "https://github.com/monolithiclab/millstream/"
 	if got, want := string(site["guides/quickstart.md"]), "---\ntitle: \"Quick\"\n"+
-		"description: \"a b c.\"\nredirect_from: [\"/docs/getting-started\",\"/docs/getting-started.md\"]\n---\n\n"+
+		"description: \"a b c.\"\nredirect_from: [\"/docs/getting-started\",\"/docs/getting-started/\",\"/docs/getting-started.md\"]\n---\n\n"+
 		"# Quick\n[a](deployment.md#tls) [b](../README.md) [c](#here). "+
 		"[d](https://x.example/a.md)\n[`e`](../reference/cli.md) [f]("+gh+"blob/v1.0.0/ROADMAP.md) "+
 		"[g]("+gh+"tree/v1.0.0/docs/plans) `[h](cli.md)` [i](../platform-design.md#4-x)\n"+

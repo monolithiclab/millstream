@@ -1,7 +1,7 @@
 # Millstream documentation
 
-Start with the page that matches what you want to do. Every page is plain Markdown and reads on GitHub or in an
-editor; `make docs` checks that every link here resolves.
+Start with the page that matches what you want to do. Every page is plain Markdown, and reads on GitHub or in an
+editor as on [millstream.dev](https://millstream.dev).
 
 ## Use Millstream
 

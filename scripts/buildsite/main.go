@@ -194,8 +194,8 @@ func stage(docs map[string][]byte, ref string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// frontMatter is a page's title, its description (its first sentence, a spec's date aside), and its former addresses, with and
-// without the .md under which gomddoc serves a page's source.
+// frontMatter is a page's title, its description (its first sentence, a spec's date aside), and its former addresses, each
+// also with a final slash and with the .md under which gomddoc serves a page's source.
 func frontMatter(title, body string, moved []string) string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(comment.ReplaceAllString(body, "")), "\n\n")
 	if strings.HasPrefix(first, "Date:") {
@@ -212,7 +212,7 @@ func frontMatter(title, body string, moved []string) string {
 	if len(moved) > 0 {
 		var from []string
 		for _, name := range moved {
-			from = append(from, "/docs/"+name, "/docs/"+name+".md")
+			from = append(from, "/docs/"+name, "/docs/"+name+"/", "/docs/"+name+".md")
 		}
 		fields = append(fields, [2]any{"redirect_from", from})
 	}
