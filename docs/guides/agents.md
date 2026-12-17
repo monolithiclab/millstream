@@ -99,11 +99,13 @@ so a change never alters work in flight, and `millstream rollback` reactivates t
 
   `distillable` and `reviewPattern` insights start these drafts whatever their severity, usually `info`, since they say
   what could improve rather than how bad something is. `improve.minSeverity` governs the others: failures, slow steps.
-  Once a proposal is applied, Millstream checks that it helped. After five runs on the new revision
-  (`improve.measure.runs`), or a week, it compares them with the runs before, on the figure of the insight the proposal
+  Once a proposal is applied, Millstream checks that it helped. After five runs
+  (`improve.measure.runs`) and 20 items (`improve.measure.minItems`) on the new revision, or a week, it compares them
+  with as many runs before, on the figure of the insight the proposal
   answered: the edit rate for `lessons`, say. `millstream proposals show` and the Improve view give the verdict, `met`,
   `missed` or `inconclusive`, beside what the backtest predicted. A `missed` one raises a `missedEffect` insight: roll
-  the revision back, or fix it. Small pipelines need a lower `improve.measure.minItems` (20 items on each side).
+  the revision back, or fix it. Small pipelines need a lower
+  `improve.measure.minItems`: each side needs that many items for a verdict.
 - **Code that replaces an agent.** A `distill` proposal writes a code action from past answers and checks it on a
   holdout the drafting agent never saw. The agent stays as the step's `fallback` for the items the code abstains on.
   `fallback.auditRate` keeps sending a sample of covered items to the agent, and disagreements raise a `drift` insight.

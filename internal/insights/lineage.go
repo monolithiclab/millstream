@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"slices"
 
@@ -64,6 +65,8 @@ type Config struct {
 	FilterMaxFalseDrop   float64
 	MeasureRuns          int
 	MeasureMinItems      int
+	// Logger takes the proposals that could not be measured; nil drops them.
+	Logger *slog.Logger
 }
 
 // Lineage bounds.

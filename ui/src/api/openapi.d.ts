@@ -1830,9 +1830,9 @@ export interface components {
         | 'costPerDelivery';
       before: components['schemas']['OutcomeSide'];
       after: components['schemas']['OutcomeSide'];
-      /** @description The figure after */
+      /** @description The figure after, as the validation predicted it. */
       predicted: number | null;
-      /** @description The revision active when it was measured. */
+      /** @description The revision active when it was measured, or the latest that carried the proposal once the active one no longer does. */
       revision: number;
       /** Format: date-time */
       measuredAt: string;
@@ -1842,7 +1842,7 @@ export interface components {
       /** @description The items the figure is measured over. */
       items: number;
       figure: number | null;
-      /** @description The pipeline's cost per approved item */
+      /** @description The pipeline's cost per approved item, in dollars. */
       costPerApprovedItem: number | null;
       /** @description The share of reviewed items a person decided. */
       interventionRate: number | null;

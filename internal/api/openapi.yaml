@@ -1942,8 +1942,11 @@ components:
           description: The figure judged, lower being better.
         before: { $ref: "#/components/schemas/OutcomeSide" }
         after: { $ref: "#/components/schemas/OutcomeSide" }
-        predicted: { type: [number, "null"], description: The figure after, as the validation predicted it. }
-        revision: { type: integer, description: The revision active when it was measured. }
+        predicted: { type: [number, "null"], description: "The figure after, as the validation predicted it." }
+        revision:
+          type: integer
+          description: The revision active when it was measured, or the latest that carried the proposal once the
+            active one no longer does.
         measuredAt: { type: string, format: date-time }
     OutcomeSide:
       type: object
@@ -1953,7 +1956,7 @@ components:
         runs: { type: integer }
         items: { type: integer, description: The items the figure is measured over. }
         figure: { type: [number, "null"] }
-        costPerApprovedItem: { type: [number, "null"], description: The pipeline's cost per approved item, in dollars. }
+        costPerApprovedItem: { type: [number, "null"], description: "The pipeline's cost per approved item, in dollars." }
         interventionRate: { type: [number, "null"], description: The share of reviewed items a person decided. }
         coverage: { type: [number, "null"], description: "For a distill, after: the share the code answered itself." }
     ValidationReport:

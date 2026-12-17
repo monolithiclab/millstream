@@ -182,8 +182,8 @@ type FilterConfig struct {
 
 // MeasureConfig is improve.measure: when an applied proposal's effect is measured (spec section 11.3).
 type MeasureConfig struct {
-	Runs     int `yaml:"runs" env:"RUNS" default:"5" doc:"settled runs before and after an applied proposal its effect is measured over"`
-	MinItems int `yaml:"minItems" env:"MIN_ITEMS" default:"20" doc:"items each side needs for a verdict other than inconclusive"`
+	Runs     int `yaml:"runs" env:"RUNS" default:"5" doc:"fewest settled runs, reaching the judged step, that an applied proposal is measured over before its seven days end"`
+	MinItems int `yaml:"minItems" env:"MIN_ITEMS" default:"20" doc:"items to measure after an applied proposal before its seven days end, and on each side for a verdict"`
 }
 
 // RuntimeConfig is the runtime key (spec section 6.4).

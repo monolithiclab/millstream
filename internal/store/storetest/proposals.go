@@ -369,9 +369,18 @@ func TestProposalOutcome(t *testing.T, open Opener) {
 	if _, err := e.s.AcceptProposal(e.ctx, "p1", "sha-p1", "ana"); err != nil {
 		t.Fatal(err)
 	}
+	toMeasure := func(want int) {
+		t.Helper()
+		ps, err := e.s.Proposals(e.ctx, store.ProposalFilter{Pipeline: "listings", ToMeasure: true})
+		if err != nil || len(ps) != want {
+			t.Fatalf("%d proposals to measure, %v; want %d", len(ps), err, want)
+		}
+	}
+	toMeasure(1)
 	if err := e.s.RecordOutcome(e.ctx, "p1", want); err != nil {
 		t.Fatal(err)
 	}
+	toMeasure(0)
 	again := want
 	again.Verdict = store.OutcomeMissed
 	wantErr(t, e.s.RecordOutcome(e.ctx, "p1", again), store.ErrConflict)
@@ -379,4 +388,14 @@ func TestProposalOutcome(t *testing.T, open Opener) {
 	if err != nil || !reflect.DeepEqual(got.Outcome, &want) {
 		t.Fatalf("outcome = %+v, %v; want %+v", got.Outcome, err, want)
 	}
+	// One that missed stays listed: its missedEffect lasts while its revision is active.
+	e.createProposal(proposal("p2", hashOf(fixture), []string{"pipeline.yaml"}, nil))
+	e.ready("p2")
+	if _, err := e.s.AcceptProposal(e.ctx, "p2", "sha-p2", "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.RecordOutcome(e.ctx, "p2", again); err != nil {
+		t.Fatal(err)
+	}
+	toMeasure(1)
 }

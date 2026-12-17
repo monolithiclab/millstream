@@ -552,6 +552,9 @@ func (s *Store) Proposals(ctx context.Context, f store.ProposalFilter) ([]store.
 	var w where
 	w.eq("pipeline", f.Pipeline)
 	w.eq("state", string(f.State))
+	if f.ToMeasure {
+		w.conds = append(w.conds, `(outcome = 'null' OR outcome LIKE '{"verdict":"missed"%')`)
+	}
 	out, err := scan(ctx, s.read, `SELECT `+proposalColumns+` FROM proposals`+w.String()+
 		` ORDER BY created_at DESC, id DESC`, w.args, func(rows *sql.Rows) (store.Proposal, error) {
 		return scanProposal(rows)

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -48,6 +49,7 @@ const (
 
 // application is a proposal's first proposalApplied event.
 type application struct {
+	seq         int64
 	at          time.Time
 	ID          string           `json:"id"`
 	Revision    store.RevisionID `json:"revision"`
@@ -55,12 +57,89 @@ type application struct {
 	Parent      string           `json:"parent"`
 }
 
+// rollback is a rolledBack event: the revision it made active.
+type rollback struct {
+	seq int64
+	at  time.Time
+	to  store.RevisionID
+}
+
+// releases is what a pipeline's events and revisions say of its proposals' applications.
+type releases struct {
+	revisions []store.Revision
+	// applied is each proposal's first application, by proposal.
+	applied   map[string]application
+	rollbacks []rollback
+	// logged are the revisions whose application event is still held.
+	logged map[store.RevisionID]bool
+}
+
+// expired reports whether a proposal without an application may have had one whose event retention deleted: another
+// package was applied since its decision, by a revision without an event either.
+func (r *releases) expired(p store.Proposal) bool {
+	return slices.ContainsFunc(r.revisions, func(x store.Revision) bool {
+		return x.AppliedAt.After(p.DecidedAt) && x.PackageHash != p.BaseRevision && !r.logged[x.ID]
+	})
+}
+
+// carriage is how long the pipeline carried an applied proposal.
+type carriage struct {
+	revisions map[store.RevisionID]bool
+	// ended is when it first stopped, zero when it has not: nothing applied later is taken to carry it again.
+	ended time.Time
+	// last is the latest of the revisions.
+	last store.RevisionID
+}
+
+// carriage finds the revisions carrying an applied proposal: the one that applied it and the later ones, up to the
+// first rollback to, or new application of, a package the pipeline had before the proposal's.
+func (r *releases) carriage(a application) carriage {
+	earlier := map[string]bool{}
+	for _, x := range r.revisions {
+		if x.ID < a.Revision && x.PackageHash != a.PackageHash {
+			earlier[x.PackageHash] = true
+		}
+	}
+	c := carriage{revisions: map[store.RevisionID]bool{}, last: a.Revision}
+	without := map[store.RevisionID]bool{}
+	end := func(at time.Time) {
+		if c.ended.IsZero() || at.Before(c.ended) {
+			c.ended = at
+		}
+	}
+	for _, x := range r.revisions {
+		without[x.ID] = x.ID < a.Revision || earlier[x.PackageHash]
+		if without[x.ID] && x.ID > a.Revision {
+			end(x.AppliedAt)
+		}
+	}
+	for _, b := range r.rollbacks {
+		if b.seq > a.seq && without[b.to] {
+			end(b.at)
+		}
+	}
+	for _, x := range r.revisions {
+		if x.ID == a.Revision || !without[x.ID] && (c.ended.IsZero() || x.AppliedAt.Before(c.ended)) {
+			c.revisions[x.ID] = true
+			c.last = max(c.last, x.ID)
+		}
+	}
+	return c
+}
+
+// carried reports whether a run ran with the proposal in place.
+func (c carriage) carried(r store.Run) bool {
+	return c.revisions[r.Revision] && (c.ended.IsZero() || !r.StartedAt.After(c.ended))
+}
+
 // measure records the outcome of each applied proposal of a pipeline that is due and has none, and returns the
-// proposals that missed their prediction under the revision still active.
+// proposals that missed their prediction under the revision still active. One that cannot be measured is logged, and
+// keeps neither the others nor the insights from being computed.
 func measure(ctx context.Context, st store.Store, pipelineName string, now time.Time, cfg Config) ([]store.Proposal,
 	error,
 ) {
-	ps, err := st.Proposals(ctx, store.ProposalFilter{Pipeline: pipelineName, State: store.ProposalAccepted})
+	ps, err := st.Proposals(ctx, store.ProposalFilter{Pipeline: pipelineName, State: store.ProposalAccepted,
+		ToMeasure: true})
 	if err != nil || len(ps) == 0 {
 		return nil, err
 	}
@@ -69,22 +148,23 @@ func measure(ctx context.Context, st store.Store, pipelineName string, now time.
 	if m.active, err = st.ActiveRevision(ctx, pipelineName); err != nil {
 		return nil, err
 	}
-	var applied map[string]application
+	var rel *releases
 	if slices.ContainsFunc(ps, func(p store.Proposal) bool { return p.Outcome == nil }) {
-		if applied, err = m.applications(ctx); err != nil {
+		if rel, err = m.releases(ctx); err != nil {
 			return nil, err
 		}
 	}
 	var missed []store.Proposal
 	for _, p := range ps {
-		if a, ok := applied[p.ID]; ok && p.Outcome == nil {
-			if p.Outcome, err = m.outcome(ctx, p, a); err != nil {
-				return nil, fmt.Errorf("proposal %s: %w", p.ID, err)
-			}
-			if p.Outcome != nil {
-				if err := st.RecordOutcome(ctx, p.ID, *p.Outcome); err != nil {
-					return nil, err
+		if p.Outcome == nil {
+			if p.Outcome, err = m.record(ctx, p, rel); err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
 				}
+				if cfg.Logger != nil {
+					cfg.Logger.Error("measure a proposal", "pipeline", pipelineName, "proposal", p.ID, "error", err.Error())
+				}
+				continue
 			}
 		}
 		if o := p.Outcome; o != nil && o.Verdict == store.OutcomeMissed && o.Revision == m.active {
@@ -103,82 +183,109 @@ type measurer struct {
 	active         store.RevisionID
 }
 
-// applications reads the first application of each proposal, by proposal.
-func (m measurer) applications(ctx context.Context) (map[string]application, error) {
-	evs, err := m.st.PipelineEvents(ctx, store.EventFilter{Pipeline: m.pipeline,
-		Kinds: []string{store.EventProposalApplied}})
+// releases reads the pipeline's revisions, with their applications and rollbacks.
+func (m measurer) releases(ctx context.Context) (*releases, error) {
+	revisions, err := m.st.Revisions(ctx, m.pipeline)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]application{}
+	evs, err := m.st.PipelineEvents(ctx, store.EventFilter{Pipeline: m.pipeline,
+		Kinds: []string{store.EventProposalApplied, store.EventRolledBack, store.EventRevisionApplied}})
+	if err != nil {
+		return nil, err
+	}
+	out := &releases{revisions: revisions, applied: map[string]application{}, logged: map[store.RevisionID]bool{}}
 	for _, ev := range evs {
-		a := application{at: ev.TS}
+		a := application{seq: ev.Seq, at: ev.TS}
 		if err := json.Unmarshal(ev.Data, &a); err != nil {
 			return nil, fmt.Errorf("event %d: %w", ev.Seq, err)
 		}
-		if _, ok := out[a.ID]; !ok {
-			out[a.ID] = a
+		switch ev.Kind {
+		case store.EventRolledBack:
+			out.rollbacks = append(out.rollbacks, rollback{seq: ev.Seq, at: ev.TS, to: a.Revision})
+		case store.EventRevisionApplied:
+			out.logged[a.Revision] = true
+		default:
+			if _, ok := out.applied[a.ID]; !ok {
+				out.applied[a.ID] = a
+			}
 		}
 	}
 	return out, nil
 }
 
-// outcome measures an applied proposal, or returns nil while it is too early: fewer than m.runs runs settled since,
-// within measureWithin, and the proposal is still in place.
-func (m measurer) outcome(ctx context.Context, p store.Proposal, a application) (*store.Outcome, error) {
-	revisions, err := m.st.Revisions(ctx, m.pipeline)
+// record measures a proposal and records its outcome, nil while there is none: it was not applied, or it is too early.
+func (m measurer) record(ctx context.Context, p store.Proposal, rel *releases) (*store.Outcome, error) {
+	var o *store.Outcome
+	if a, ok := rel.applied[p.ID]; ok {
+		var err error
+		if o, err = m.outcome(ctx, p, a, rel); err != nil {
+			return nil, err
+		}
+	} else if rel.expired(p) {
+		o = &store.Outcome{Verdict: store.OutcomeInconclusive, Reason: store.OutcomeHistoryExpired, Revision: m.active,
+			MeasuredAt: m.now}
+	}
+	if o == nil {
+		return nil, nil //nolint:nilnil // no outcome yet is not an error
+	}
+	return o, m.st.RecordOutcome(ctx, p.ID, *o)
+}
+
+// outcome measures an applied proposal, or returns nil while it is too early: m.runs runs measuring m.minItems items
+// have not settled since, within measureWithin, and the proposal is still in place.
+func (m measurer) outcome(ctx context.Context, p store.Proposal, a application, rel *releases) (*store.Outcome,
+	error,
+) {
+	in, figure, reason, err := m.judge(ctx, p, a, rel.revisions)
 	if err != nil {
 		return nil, err
 	}
-	carries := carriers(revisions, a)
-	after, err := m.runsAfter(ctx, a, carries)
+	c := rel.carriage(a)
+	after, err := m.after(ctx, a, c, in, figure)
 	if err != nil {
 		return nil, err
 	}
+	o := &store.Outcome{Verdict: store.OutcomeInconclusive, Insight: in.ID, Step: in.Scope, Figure: figure,
+		Revision: m.active, MeasuredAt: m.now}
 	var rolledBack store.OutcomeReason
+	if !c.ended.IsZero() {
+		o.Revision = c.last
+	}
 	switch {
-	case len(after) >= m.runs:
-	case !carries[m.active]:
+	case after.expired || len(after.runs) >= m.runs && (figure == "" || after.items >= m.minItems):
+	case !c.ended.IsZero():
 		rolledBack = store.OutcomeRolledBack
 	case m.now.Before(a.at.Add(measureWithin)):
 		return nil, nil //nolint:nilnil // not due yet is neither an outcome nor an error
 	}
-	before, err := m.runsBefore(ctx, a, after)
+	before, err := m.before(ctx, a, rel.revisions, after.runs, in, figure)
 	if err != nil {
 		return nil, err
 	}
-	o := &store.Outcome{Verdict: store.OutcomeInconclusive, Revision: m.active, MeasuredAt: m.now,
-		Before: store.OutcomeSide{Runs: len(before)}, After: store.OutcomeSide{Runs: len(after)}}
-	in, figure, reason, err := m.judge(ctx, p, a, revisions)
-	if err != nil {
-		return nil, err
-	}
-	o.Insight, o.Step, o.Figure = in.ID, in.Scope, figure
-	bd, err := m.side(ctx, before, figure)
-	if err != nil {
-		return nil, err
-	}
-	ad, err := m.side(ctx, after, figure)
-	if err != nil {
-		return nil, err
-	}
-	if bd == nil || ad == nil {
+	o.Before.Runs, o.After.Runs = len(before.runs), len(after.runs)
+	if before.expired || after.expired {
 		o.Reason = cmp.Or(rolledBack, store.OutcomeHistoryExpired)
 		return o, nil
 	}
+	if figure == figureWasteShare {
+		if err := errors.Join(before.loadLineage(ctx, m.st), after.loadLineage(ctx, m.st)); err != nil {
+			return nil, err
+		}
+	}
 	if figure != "" {
-		o.Before.Figure, o.Before.Items = bd.figure(figure, in)
+		o.Before.Figure, o.Before.Items = before.figure(figure, in)
 		if figure == figureDeadShare && zero(o.Before.Figure) { // a flaky cluster: every delivery recovered
 			o.Figure, figure = figureRate, figureRate
-			o.Before.Figure, o.Before.Items = bd.figure(figure, in)
+			o.Before.Figure, o.Before.Items = before.figure(figure, in)
 		}
-		o.After.Figure, o.After.Items = ad.figure(figure, in)
+		o.After.Figure, o.After.Items = after.figure(figure, in)
 		o.Predicted = predicted(p.Report, figure, in.Scope, o.Before.Figure)
 	}
-	bd.totals(&o.Before)
-	ad.totals(&o.After)
+	before.totals(&o.Before)
+	after.totals(&o.After)
 	if p.Kind == store.ProposalDistill && len(p.Steps) > 0 { // it changes one step (section 11.5)
-		o.After.Coverage = ad.coverage(p.Steps[0])
+		o.After.Coverage = after.coverage(p.Steps[0])
 	}
 	if o.Reason = cmp.Or(rolledBack, reason); o.Reason == "" {
 		o.Verdict, o.Reason = verdictOf(o.Before, o.After, o.Predicted, m.minItems)
@@ -186,63 +293,95 @@ func (m measurer) outcome(ctx context.Context, p store.Proposal, a application) 
 	return o, nil
 }
 
-// carriers are the revisions carrying an applied proposal: the one that applied it, and the later ones, but for a
-// package the pipeline had before the application, which a rollback or a new apply of it brings back.
-func carriers(revisions []store.Revision, a application) map[store.RevisionID]bool {
-	earlier := map[string]bool{}
-	for _, r := range revisions {
-		if r.ID < a.Revision {
-			earlier[r.PackageHash] = true
-		}
-	}
-	out := map[store.RevisionID]bool{}
-	for _, r := range revisions {
-		out[r.ID] = r.ID >= a.Revision && (r.PackageHash == a.PackageHash || !earlier[r.PackageHash])
-	}
-	return out
+// counts reports whether a run can stand on either side: settled, and neither cancelled nor a replay, which picks
+// its items.
+func counts(r store.Run) bool {
+	return !r.SettledAt.IsZero() && r.State != store.RunCancelled && r.Kind != store.RunKindReplay
 }
 
-// runsAfter returns the first m.runs runs settled on a revision carrying the proposal, in the order they settled.
-// Replay runs are left out of both sides: they pick their items.
-func (m measurer) runsAfter(ctx context.Context, a application, carries map[store.RevisionID]bool) ([]store.Run,
+// after reads the first runs that settled with the proposal in place and reached the judged step, in the order they
+// settled, until they are m.runs and measure m.minItems items.
+func (m measurer) after(ctx context.Context, a application, c carriage, in store.Insight, figure string) (*side,
 	error,
 ) {
-	var out []store.Run
-	err := m.eachRun(ctx, store.RunPosition{}, func(r store.Run) bool {
-		if !r.SettledAt.IsZero() && r.Kind != store.RunKindReplay && carries[r.Revision] {
-			out = append(out, r)
+	reached := map[string]bool{}
+	if figure != "" {
+		ds, err := m.st.Deliveries(ctx, store.DeliveryFilter{Pipeline: m.pipeline, Step: in.Scope, Since: a.at})
+		if err != nil {
+			return nil, err
 		}
-		return !r.StartedAt.Before(a.at)
-	})
-	slices.SortStableFunc(out, func(x, y store.Run) int { return x.SettledAt.Compare(y.SettledAt) })
-	return out[:min(len(out), m.runs)], err
-}
-
-// runsBefore returns as many runs as after holds, of its kinds: the latest settled ones started before the application.
-func (m measurer) runsBefore(ctx context.Context, a application, after []store.Run) ([]store.Run, error) {
-	if len(after) == 0 {
-		return nil, nil
+		for _, dl := range ds {
+			reached[dl.RunID] = true
+		}
 	}
-	var out []store.Run
-	err := m.eachRun(ctx, store.RunPosition{StartedAt: a.at, Seq: 1}, func(r store.Run) bool {
-		if !r.SettledAt.IsZero() && slices.ContainsFunc(after, func(x store.Run) bool { return x.Kind == r.Kind }) {
-			out = append(out, r)
+	var runs []store.Run
+	if err := m.eachRun(ctx, store.RunPosition{}, func(r store.Run) (bool, error) {
+		if r.StartedAt.Before(a.at) {
+			return false, nil
 		}
-		return len(out) < len(after)
-	})
-	return out, err
+		if counts(r) && c.carried(r) && (figure == "" || reached[r.ID]) {
+			runs = append(runs, r)
+		}
+		return true, nil
+	}); err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(runs, func(x, y store.Run) int { return x.SettledAt.Compare(y.SettledAt) })
+	s := m.newSide()
+	for _, r := range runs {
+		if s.expired || len(s.runs) >= m.runs && (figure == "" || s.items >= m.minItems) {
+			break
+		}
+		if err := m.add(ctx, s, r, in, figure); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
-// eachRun calls keep with the pipeline's runs after pos, newest first, until it returns false.
-func (m measurer) eachRun(ctx context.Context, pos store.RunPosition, keep func(store.Run) bool) error {
+// before reads as many runs as after holds, of its kinds: the latest that started before the application, on the
+// package the proposal was applied over, and reached the judged step. A run on any other package would credit the
+// proposal with another change's effect.
+func (m measurer) before(ctx context.Context, a application, revisions []store.Revision, after []store.Run,
+	in store.Insight, figure string,
+) (*side, error) {
+	parents, since := map[store.RevisionID]bool{}, a.at
+	for _, r := range revisions {
+		if r.PackageHash == a.Parent {
+			parents[r.ID] = true
+			since = minTime(since, r.AppliedAt)
+		}
+	}
+	s := m.newSide()
+	err := m.eachRun(ctx, store.RunPosition{StartedAt: a.at, Seq: 1}, func(r store.Run) (bool, error) {
+		if len(s.runs) >= len(after) || s.expired || r.StartedAt.Before(since) {
+			return false, nil
+		}
+		if !counts(r) || !parents[r.Revision] ||
+			!slices.ContainsFunc(after, func(x store.Run) bool { return x.Kind == r.Kind }) {
+			return true, nil
+		}
+		if figure != "" {
+			ds, err := m.st.Deliveries(ctx, store.DeliveryFilter{Pipeline: m.pipeline, Step: in.Scope, RunID: r.ID})
+			if err != nil || len(ds) == 0 {
+				return true, err
+			}
+		}
+		return true, m.add(ctx, s, r, in, figure)
+	})
+	return s, err
+}
+
+// eachRun calls keep with the pipeline's runs after pos, newest first, until it returns false or fails.
+func (m measurer) eachRun(ctx context.Context, pos store.RunPosition, keep func(store.Run) (bool, error)) error {
 	for {
 		runs, err := m.st.Runs(ctx, store.RunFilter{Pipeline: m.pipeline, After: pos, Limit: runPage})
 		if err != nil {
 			return err
 		}
 		for _, r := range runs {
-			if !keep(r) {
-				return nil
+			if more, err := keep(r); err != nil || !more {
+				return err
 			}
 			pos = store.RunPosition{StartedAt: r.StartedAt, Seq: r.Seq}
 		}
@@ -250,6 +389,20 @@ func (m measurer) eachRun(ctx context.Context, pos store.RunPosition, keep func(
 			return nil
 		}
 	}
+}
+
+// side is the runs on one side of an application, and what the figures are computed from, the runs being the window.
+type side struct {
+	*Data
+	runs []store.Run
+	// items is how many items the judged figure is measured over.
+	items int
+	// expired says that retention deleted events of one of the runs, so the side is truncated.
+	expired bool
+}
+
+func (m measurer) newSide() *side {
+	return &side{Data: &Data{Pipeline: m.pipeline, Now: m.now, start: m.now}}
 }
 
 // judge picks the insight a proposal is judged on and its figure: the first it answers, in its order, that the
@@ -333,40 +486,34 @@ func autoApproveChanged(step string, a application, revisions []store.Revision) 
 	return !reflect.DeepEqual(rules[0], rules[1]), nil
 }
 
-// side reads what the figures of a set of runs are computed from, the runs being the whole window; nil when
-// retention deleted events of one of them: it deletes the oldest first, so a run whose first event is held is whole.
-// Deliveries, audits and the items' lineage outlive their payloads, which no figure reads.
-func (m measurer) side(ctx context.Context, runs []store.Run, figure string) (*Data, error) {
-	d := &Data{Pipeline: m.pipeline, Now: m.now, start: m.now}
-	for _, r := range runs {
-		if r.StartedAt.Before(d.start) {
-			d.start = r.StartedAt
-		}
-		f := store.EventFilter{Pipeline: m.pipeline, RunID: r.ID, Kinds: []string{store.EventRunStarted}}
-		started, err := m.st.PipelineEvents(ctx, f)
-		if err != nil || len(started) == 0 {
-			return nil, err
-		}
-		attempts, _, err := readAttempts(ctx, m.st, f)
-		if err != nil {
-			return nil, err
-		}
-		decisions, _, err := readReviews(ctx, m.st, f)
-		if err != nil {
-			return nil, err
-		}
-		deliveries, err := m.st.Deliveries(ctx, store.DeliveryFilter{Pipeline: m.pipeline, RunID: r.ID})
-		if err != nil {
-			return nil, err
-		}
-		d.Attempts, d.Decisions = append(d.Attempts, attempts...), append(d.Decisions, decisions...)
-		d.Deliveries = append(d.Deliveries, deliveries...)
-		if figure != figureDisagreement {
-			continue
-		}
+// add reads a run into a side. Retention deletes the oldest events first, so a run whose first event is held is
+// whole; deliveries, audits and the items' lineage outlive their payloads, which no figure reads.
+func (m measurer) add(ctx context.Context, s *side, r store.Run, in store.Insight, figure string) error {
+	s.runs = append(s.runs, r)
+	f := store.EventFilter{Pipeline: m.pipeline, RunID: r.ID, Kinds: []string{store.EventRunStarted}}
+	started, err := m.st.PipelineEvents(ctx, f)
+	if err != nil {
+		return err
+	}
+	if len(started) == 0 {
+		s.expired = true
+		return nil
+	}
+	d := &Data{Pipeline: m.pipeline, Now: m.now, start: r.StartedAt}
+	if d.Attempts, _, err = readAttempts(ctx, m.st, f); err != nil {
+		return err
+	}
+	if d.Decisions, _, err = readReviews(ctx, m.st, f); err != nil {
+		return err
+	}
+	d.Deliveries, err = m.st.Deliveries(ctx, store.DeliveryFilter{Pipeline: m.pipeline, RunID: r.ID})
+	if err != nil {
+		return err
+	}
+	if figure == figureDisagreement {
 		audits, err := m.st.Audits(ctx, store.AuditFilter{Pipeline: m.pipeline, RunID: r.ID})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, x := range audits {
 			if !x.FinishedAt.IsZero() {
@@ -375,10 +522,12 @@ func (m measurer) side(ctx context.Context, runs []store.Run, figure string) (*D
 			}
 		}
 	}
-	if figure == figureWasteShare {
-		return d, d.loadLineage(ctx, m.st)
-	}
-	return d, nil
+	_, n := d.figure(figure, in)
+	s.items += n
+	s.start = minTime(s.start, r.StartedAt)
+	s.Attempts, s.Decisions = append(s.Attempts, d.Attempts...), append(s.Decisions, d.Decisions...)
+	s.Deliveries, s.Audits = append(s.Deliveries, d.Deliveries...), append(s.Audits, d.Audits...)
+	return nil
 }
 
 // figure computes a figure of insight in over d's window, nil when it has nothing to be measured over, and how many

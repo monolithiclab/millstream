@@ -1362,7 +1362,8 @@ type Outcome struct {
 	Before    OutcomeSide `json:"before"`
 	After     OutcomeSide `json:"after"`
 	Predicted *float64    `json:"predicted"`
-	// Revision is the pipeline's active revision when it was measured.
+	// Revision is the pipeline's active revision when it was measured, or the latest that carried the proposal once
+	// the active one no longer does.
 	Revision   RevisionID `json:"revision"`
 	MeasuredAt time.Time  `json:"measuredAt"`
 }
@@ -1413,6 +1414,8 @@ const (
 type ProposalFilter struct {
 	Pipeline string
 	State    ProposalState
+	// ToMeasure keeps the proposals without an outcome, or whose outcome missed: those the insights projector reads.
+	ToMeasure bool
 }
 
 // Validation is the outcome of a proposal's validation (spec section 11.3) the engine records: the report, whether

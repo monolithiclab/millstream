@@ -96,9 +96,9 @@ func (e *Engine) projectInsights(ctx context.Context, ps store.PipelineState, fo
 	}
 	steps := insights.StepsOf(rev.p, func(ref string) *pipeline.Action { return e.action(rev, ref).a })
 	if err := insights.Project(ctx, e.st, rev.p, now, insights.Config{Steps: steps, Pending: pending,
-		DistillMinDeliveries: e.opts.Improve.Distill.MinDeliveries,
-		FilterMaxFalseDrop:   e.opts.Improve.Filter.MaxFalseDrop,
-		MeasureRuns:          e.opts.Improve.Measure.Runs, MeasureMinItems: e.opts.Improve.Measure.MinItems}); err != nil {
+		Logger: e.log, DistillMinDeliveries: e.opts.Improve.Distill.MinDeliveries,
+		FilterMaxFalseDrop: e.opts.Improve.Filter.MaxFalseDrop,
+		MeasureRuns:        e.opts.Improve.Measure.Runs, MeasureMinItems: e.opts.Improve.Measure.MinItems}); err != nil {
 		return err
 	}
 	e.lastInsights[ps.Name] = now

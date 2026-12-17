@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,7 +63,7 @@ func (r *release) Runs(_ context.Context, f store.RunFilter) ([]store.Run, error
 
 func (r *release) Deliveries(_ context.Context, f store.DeliveryFilter) ([]store.Delivery, error) {
 	return slices.DeleteFunc(slices.Clone(r.ds), func(x store.Delivery) bool {
-		return f.RunID != "" && x.RunID != f.RunID
+		return f.RunID != "" && x.RunID != f.RunID || f.Step != "" && x.Step != f.Step || x.CreatedAt.Before(f.Since)
 	}), nil
 }
 
@@ -98,14 +100,17 @@ func newRelease(edited int) *release {
 	r := &release{active: 2}
 	for i, hash := range []string{"base", "patched"} {
 		r.revisions = append(r.revisions, store.Revision{ID: store.RevisionID(i + 1), PackageHash: hash,
-			PipelineJSON: []byte(`{"pipeline":"shop"}`)})
+			AppliedAt: appliedAt.Add(time.Duration(i-1) * 24 * time.Hour), PipelineJSON: []byte(`{"pipeline":"shop"}`)})
 	}
 	r.insights = []store.Insight{{ID: "in_gate", Kind: pipeline.InsightReviewPattern, Scope: "gate"}}
 	r.proposals = []store.Proposal{{State: store.ProposalAccepted, Report: []byte(lessonsReport),
+		DecidedAt: appliedAt.Add(-time.Minute),
 		NewProposal: store.NewProposal{ID: "pr_1", Pipeline: "shop", Kind: store.ProposalLessons, Steps: []string{"score"},
-			Insights: []string{"in_gone", "in_gate"}}}}
+			BaseRevision: "base",
+			Insights:     []string{"in_gone", "in_gate"}}}}
 	r.event(appliedAt, "", store.EventProposalApplied,
 		`{"id":"pr_1","revision":2,"packageHash":"patched","parent":"base"}`)
+	r.event(appliedAt, "", store.EventRevisionApplied, `{"revision":2,"packageHash":"patched"}`)
 	for i := range 5 {
 		r.run(fmt.Sprint("b", i), 1, appliedAt.Add(time.Duration(i-6)*time.Hour), 8, 4)
 		r.run(fmt.Sprint("a", i), 2, appliedAt.Add(time.Duration(i+1)*time.Hour), 8, edited)
@@ -116,6 +121,20 @@ func newRelease(edited int) *release {
 func (r *release) event(at time.Time, run, kind, data string) {
 	r.events = append(r.events, store.Event{Seq: int64(len(r.events) + 1), TS: at, RunID: run, Kind: kind,
 		Data: json.RawMessage(data)})
+}
+
+// apply adds a revision of a package, active from at.
+func (r *release) apply(at time.Time, hash string) {
+	id := store.RevisionID(len(r.revisions) + 1)
+	r.revisions = append(r.revisions, store.Revision{ID: id, PackageHash: hash, AppliedAt: at})
+	r.event(at, "", store.EventRevisionApplied, fmt.Sprintf(`{"revision":%d}`, id))
+	r.active = id
+}
+
+// rollback makes a revision active again at a time.
+func (r *release) rollback(at time.Time, to store.RevisionID) {
+	r.event(at, "", store.EventRolledBack, fmt.Sprintf(`{"revision":%d,"from":%d}`, to, r.active))
+	r.active = to
 }
 
 // run adds a run of items scored at a cent each, then approved by a person, edited of them with an edit.
@@ -183,6 +202,7 @@ func TestGoldenOutcomes(t *testing.T) {
 // What keeps an outcome from a verdict, each from a release that would be met.
 func TestInconclusiveOutcomes(t *testing.T) {
 	const pending = "pending"
+	beforeLast := appliedAt.Add(270 * time.Minute) // the last run after started at five hours
 	for name, tt := range map[string]struct {
 		change func(r *release)
 		want   store.OutcomeReason
@@ -194,21 +214,41 @@ func TestInconclusiveOutcomes(t *testing.T) {
 		"a run not settled":           {func(r *release) { r.runs[len(r.runs)-1].SettledAt = time.Time{} }, pending},
 		"a replay run does not count": {func(r *release) { r.runs[len(r.runs)-1].Kind = store.RunKindReplay }, pending},
 		"never applied":               {func(r *release) { r.events = r.events[1:] }, pending},
+		"a cancelled run":             {func(r *release) { r.runs[len(r.runs)-1].State = store.RunCancelled }, pending},
+		"an empty run": {func(r *release) {
+			r.ds = slices.DeleteFunc(r.ds, func(x store.Delivery) bool { return x.RunID == "a4" })
+		}, pending},
 		"seven days passed": {func(r *release) {
 			r.runs = slices.DeleteFunc(r.runs, func(x store.Run) bool { return x.Revision == 2 && x.ID != "a0" })
 			r.events[0].TS = now.Add(-measureWithin)
 		}, store.OutcomeTooFewItems},
 		"rolled back": {func(r *release) {
-			r.active, r.runs[len(r.runs)-1].Revision = 1, 1
+			r.rollback(beforeLast, 1)
+			r.runs[len(r.runs)-1].Revision = 1
 		}, store.OutcomeRolledBack},
-		"the old package applied again": {func(r *release) {
-			r.active, r.runs[len(r.runs)-1].Revision = 3, 3
-			r.revisions = append(r.revisions, store.Revision{ID: 3, PackageHash: "base"})
+		"rolled back, then another change applied": {func(r *release) {
+			r.rollback(beforeLast.Add(-time.Minute), 1)
+			r.apply(beforeLast, "another")
+			r.runs[len(r.runs)-1].Revision = 3
+		}, store.OutcomeRolledBack},
+		"rolled back, then forward again": {func(r *release) {
+			r.rollback(beforeLast.Add(-time.Minute), 1)
+			r.rollback(beforeLast, 2)
+		}, store.OutcomeRolledBack},
+		"the old package applied again, then another": {func(r *release) {
+			r.apply(beforeLast.Add(-time.Minute), "base")
+			r.apply(beforeLast, "another")
+			r.runs[len(r.runs)-1].Revision = 4
 		}, store.OutcomeRolledBack},
 		"a later revision carries it": {func(r *release) {
-			r.active, r.runs[len(r.runs)-1].Revision = 3, 3
-			r.revisions = append(r.revisions, store.Revision{ID: 3, PackageHash: "next"})
+			r.apply(beforeLast, "next")
+			r.runs[len(r.runs)-1].Revision = 3
 		}, ""},
+		"rolled back to a revision carrying it": {func(r *release) {
+			r.apply(beforeLast.Add(-time.Minute), "next")
+			r.rollback(beforeLast, 2)
+		}, ""},
+		"its application expired": {func(r *release) { r.events = r.events[2:] }, store.OutcomeHistoryExpired},
 		"events expired": {func(r *release) {
 			r.events = slices.DeleteFunc(r.events, func(ev store.Event) bool {
 				return ev.RunID == "b0" && ev.Kind == store.EventRunStarted
@@ -221,7 +261,8 @@ func TestInconclusiveOutcomes(t *testing.T) {
 		"no run before": {func(r *release) {
 			r.runs = slices.DeleteFunc(r.runs, func(x store.Run) bool { return x.Revision == 1 })
 		}, store.OutcomeTooFewItems},
-		"no review": {func(r *release) { r.insights[0].Scope = "elsewhere" }, store.OutcomeTooFewItems},
+		"another package before": {func(r *release) { r.revisions[0].PackageHash = "other" }, store.OutcomeTooFewItems},
+		"no review":              {func(r *release) { r.insights[0].Scope = "elsewhere" }, pending},
 		"nothing to improve": {func(r *release) {
 			for i, ev := range r.events {
 				if ev.TS.Before(appliedAt) {
@@ -244,6 +285,100 @@ func TestInconclusiveOutcomes(t *testing.T) {
 		case o.Reason != tt.want || (o.Verdict == store.OutcomeMet) != (tt.want == ""):
 			t.Errorf("%s: %s %q, want %q", name, o.Verdict, o.Reason, tt.want)
 		}
+	}
+}
+
+// Which runs stand on each side: the first to settle after the first application, whatever their start, and the latest
+// before it on its parent's package, of the same kinds; never one unsettled, cancelled, replayed or that did not
+// reach the step. Each run left out has other edits, so counting it, or taking another, changes a figure. More runs
+// are taken when the first measure too few items.
+func TestOutcomeRuns(t *testing.T) {
+	at := func(h float64) time.Time { return appliedAt.Add(time.Duration(h * float64(time.Hour))) }
+	r := newRelease(0)
+	r.events, r.runs, r.ds = nil, nil, nil
+	r.revisions = []store.Revision{{ID: 1, PackageHash: "base", AppliedAt: at(-48)},
+		{ID: 2, PackageHash: "other", AppliedAt: at(-3.6)}, {ID: 3, PackageHash: "patched", AppliedAt: at(0)},
+		{ID: 4, PackageHash: "again", AppliedAt: at(2.5)}}
+	r.active = 4
+	r.event(at(0), "", store.EventProposalApplied, `{"id":"pr_1","revision":3,"packageHash":"patched","parent":"base"}`)
+	r.event(at(2.5), "", store.EventProposalApplied, `{"id":"pr_1","revision":4,"packageHash":"again","parent":"base"}`)
+	for _, x := range []struct {
+		id     string
+		rev    store.RevisionID
+		start  float64
+		items  int
+		edited int
+		change func(*store.Run)
+	}{
+		{"older", 1, -5, 8, 8, nil},
+		{"b1", 1, -4, 8, 4, nil},
+		{"other", 2, -3.5, 8, 0, nil},
+		{"b2", 1, -3, 8, 4, nil},
+		{"import", 1, -2, 8, 0, func(x *store.Run) { x.Kind = store.RunKindImport }},
+		{"unsettled", 1, -1, 8, 0, func(x *store.Run) { x.SettledAt = time.Time{} }},
+		{"cancelled", 1, -0.9, 8, 0, func(x *store.Run) { x.State = store.RunCancelled }},
+		{"empty", 1, -0.8, 0, 0, nil},
+		{"slow", 3, 1, 8, 8, func(x *store.Run) { x.SettledAt = at(10) }},
+		{"a-empty", 3, 1.2, 0, 0, nil},
+		{"a-cancelled", 3, 1.3, 8, 8, func(x *store.Run) { x.State = store.RunCancelled }},
+		{"a-replay", 3, 1.4, 8, 8, func(x *store.Run) { x.Kind = store.RunKindReplay }},
+		{"a-unsettled", 3, 1.5, 8, 8, func(x *store.Run) { x.SettledAt = time.Time{} }},
+		{"a1", 3, 2, 8, 1, nil},
+		{"a2", 4, 3, 8, 1, nil},
+		{"a-late", 4, 5, 8, 8, nil},
+	} {
+		r.run(x.id, x.rev, at(x.start), x.items, x.edited)
+		if x.change != nil {
+			x.change(&r.runs[len(r.runs)-1])
+		}
+	}
+	for _, tt := range []struct {
+		minItems, runs int
+		before, after  float64
+	}{{16, 2, 0.5, 0.125}, {17, 3, 0.667, 0.417}} {
+		r.proposals[0].Outcome = nil
+		if _, err := measure(t.Context(), r, "shop", now, Config{MeasureRuns: 2, MeasureMinItems: tt.minItems}); err != nil {
+			t.Fatal(err)
+		}
+		o := r.proposals[0].Outcome
+		if o == nil || o.Before.Runs != tt.runs || o.After.Runs != tt.runs || *o.Before.Figure != tt.before ||
+			*o.After.Figure != tt.after {
+			t.Errorf("at least %d items: outcome %+v, want %+v", tt.minItems, o, tt)
+		}
+	}
+	r.proposals[0].Outcome = nil
+	if _, err := measure(t.Context(), r, "shop", now, Config{MeasureRuns: 2, MeasureMinItems: 100}); err != nil ||
+		r.proposals[0].Outcome != nil {
+		t.Errorf("measured over too few items within the week: %+v, %v", r.proposals[0].Outcome, err)
+	}
+}
+
+// A proposal measured only after its rollback keeps its verdict, and raises nothing: the active revision lacks it.
+func TestMissedAfterRollback(t *testing.T) {
+	r := newRelease(3)
+	r.rollback(now.Add(-time.Hour), 1)
+	missed, err := measure(t.Context(), r, "shop", now, Config{})
+	if o := r.proposals[0].Outcome; err != nil || o == nil || o.Verdict != store.OutcomeMissed || o.Revision != 2 ||
+		len(missed) != 0 {
+		t.Fatalf("outcome %+v, missed %v, %v", o, missed, err)
+	}
+}
+
+// A proposal that cannot be measured is logged: the next one is measured all the same.
+func TestMeasureCarriesOn(t *testing.T) {
+	r := newRelease(1)
+	broken := r.proposals[0]
+	broken.ID, broken.Kind = "pr_0", store.ProposalConfig
+	r.proposals = []store.Proposal{broken, r.proposals[0]}
+	r.revisions[0].PipelineJSON = []byte("{")
+	r.event(appliedAt, "", store.EventProposalApplied,
+		`{"id":"pr_0","revision":2,"packageHash":"patched","parent":"base"}`)
+	var log bytes.Buffer
+	if _, err := measure(t.Context(), r, "shop", now, Config{Logger: slog.New(slog.NewTextHandler(&log, nil))}); err != nil {
+		t.Fatal(err)
+	}
+	if r.proposals[0].Outcome != nil || r.proposals[1].Outcome == nil || !strings.Contains(log.String(), "proposal=pr_0") {
+		t.Errorf("outcomes %v, %v; log %s", r.proposals[0].Outcome, r.proposals[1].Outcome, &log)
 	}
 }
 
