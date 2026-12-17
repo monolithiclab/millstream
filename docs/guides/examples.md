@@ -1,10 +1,10 @@
 # Example pipelines
 
 Five complete pipeline files, each with the figures to watch once it runs. They show how the parts fit together for a
-kind of work, to copy from: their actions (`lab/…` from a registry, `./actions/…` in the package) are
-yours to write. To run an example now, with its actions, take the [quickstart](quickstart.md). Every key is in the
-[pipeline file reference](../reference/pipeline-file.md), and the figures come from the insights and metrics of
-[Observing a pipeline](observability.md).
+kind of work, to copy from. Their actions are yours to write: `lab/…` comes from a registry, `./actions/…` is in the
+package, as agents always are. To run an example now, with its actions, take the [quickstart](quickstart.md). Every key
+is in the [pipeline file reference](../reference/pipeline-file.md), and the figures come from the insights and metrics
+of [Observing a pipeline](observability.md).
 
 ## Sourcing and scoring
 
@@ -43,7 +43,7 @@ steps:
     out: listings.unique
     config: { key: "item.addressNorm + ':' + string(item.surfaceM2)", window: 30d }
   score:
-    action: lab/score-listing@2
+    action: ./actions/score-listing
     in: listings.unique
     out: listings.scored
     concurrency: 8
@@ -92,6 +92,7 @@ pipeline: lead-qualification
 description: Qualify inbound leads before they reach the CRM
 
 vars: { minFit: 60 }
+secrets: [anthropicKey]
 
 triggers:
   inbound: { webhook: { rate: 60/min } }
@@ -115,7 +116,7 @@ steps:
     out: leads.enriched
     rate: 30/min
   qualify:
-    action: lab/qualify-lead@1
+    action: ./actions/qualify-lead
     in: leads.enriched
     concurrency: 4
     out:
@@ -141,17 +142,20 @@ steps:
 budget: { dayUsd: 20 }
 ```
 
-The qualifying agent's manifest sets its model and limits:
+The qualifying agent is `actions/qualify-lead/`: its prompt in `prompt.md`, its answer's schema in
+`schema/output.json`, and a manifest that sets its model and limits:
 
 ```yaml
 name: lab/qualify-lead
 version: 1.0.0
 kind: agent
 effects: none
+output: { $ref: schema/output.json }
 runtime:
   agent:
     harness: api
-    model: claude-haiku-5-5
+    model: claude-sonnet-5-5
+    apiKeySecret: anthropicKey
     network: [api.anthropic.com]
     maxTurns: 2
     maxCostUsd: 0.05
@@ -167,13 +171,14 @@ runtime:
 
 ## Document intake
 
-Fetch invoices, extract their fields with an agent, validate them in code, and route the exceptions to people.
+Fetch invoices, extract their fields with an agent, validate them in code, and have accounts approve each one before it
+is posted, the exceptions in a queue of their own.
 
 ```yaml
 pipeline: invoice-intake
 description: Extract, validate and post supplier invoices
 
-vars: { minConfidence: 0.9, autoApproveMaxEur: 5000 }
+vars: { minConfidence: 0.9 }
 
 triggers:
   upload: { webhook: { rate: 120/min } }
@@ -187,7 +192,7 @@ steps:
     in: trigger.upload
     out: docs.fetched
   extract:
-    action: lab/extract-invoice@1
+    action: ./actions/extract-invoice
     in: docs.fetched
     out: docs.extracted
     concurrency: 6
@@ -197,7 +202,7 @@ steps:
     out:
       - { when: "size(item.issues) == 0 && item.confidence >= vars.minConfidence", out: docs.clean }
       - { when: "true", out: docs.exceptions }
-  spot-check:
+  posting-review:
     action: review
     in: docs.clean
     out: docs.approved
@@ -205,8 +210,6 @@ steps:
       inbox: accounts
       timeout: 72h
       onTimeout: { escalate: accounts-leads }
-      autoApprove: "item.totalEur <= vars.autoApproveMaxEur"
-      sampleRate: 0.05
   exception-review:
     action: review
     in: docs.exceptions
@@ -224,11 +227,14 @@ steps:
 budget: { dayUsd: 40 }
 ```
 
+An agent read the invoice and posting it moves money, so neither review has an `autoApprove`: a rule over the agent's
+own figures would let a forged invoice through.
+
 | Figure | What it tells you |
 | --- | --- |
-| Intervention rate per review step | The share of invoices that still need a person |
+| Share of invoices reaching `exception-review` | How many the code could not validate |
 | Exceptions by reason code | Whether the problem is the documents or the extraction |
-| Sampled-rule agreement on `spot-check` | Whether the auto-approval rule still holds |
+| Edits and rejections on `posting-review` | What the validation misses |
 | Most edited pointers on `exception-review` | Which fields the agent gets wrong |
 | Cost per approved item | Extraction cost per posted invoice |
 
@@ -253,12 +259,12 @@ steps:
     out: tickets.unique
     config: { key: "item.ticketId + ':' + string(item.revision)", window: 7d }
   classify:
-    action: lab/classify-ticket@1
+    action: ./actions/classify-ticket
     in: tickets.unique
     out: tickets.classified
     concurrency: 8
   draft:
-    action: lab/draft-reply@1
+    action: ./actions/draft-reply
     in: tickets.classified
     concurrency: 4
     out:
@@ -297,13 +303,11 @@ budget: { dayUsd: 30 }
 ## Content enrichment
 
 Import a supplier feed nightly, skip unchanged products, enrich each one with an agent, check it against the taxonomy,
-and review what the rules cannot approve.
+and have a merchandiser approve it before it reaches the catalogue.
 
 ```yaml
 pipeline: catalog-enrichment
 description: Enrich supplier products before they reach the catalogue
-
-vars: { minConfidence: 0.85 }
 
 triggers:
   nightly: { cron: "0 2 * * *", tz: Europe/Paris }
@@ -319,7 +323,7 @@ steps:
     out: products.changed
     config: { key: "item.sku + ':' + item.contentHash", window: 365d }
   enrich:
-    action: lab/enrich-product@1
+    action: ./actions/enrich-product
     in: products.changed
     out: products.enriched
     concurrency: 8
@@ -336,8 +340,6 @@ steps:
       inbox: merchandising
       timeout: 5d
       onTimeout: { escalate: merchandising-leads }
-      autoApprove: "item.confidence >= vars.minConfidence && size(item.issues) == 0"
-      sampleRate: 0.05
       editable: [/title, /category, /attributes, /descriptions]
       reasons: [wrongCategory, wrongAttribute, inventedClaim, tone]
   publish:
@@ -349,8 +351,8 @@ budget: { runUsd: 60, dayUsd: 80 }
 
 | Figure | What it tells you |
 | --- | --- |
-| Auto-approval rate and sampled-rule agreement | How far the rule can be trusted |
-| Intervention rate on `merch-review` | The share of products a merchandiser still touches |
+| Edit rate on `merch-review` | The share of products a merchandiser still corrects |
+| Rejections by reason code | Whether the agent invents, or only misfiles |
 | Most edited pointers | Which attributes the agent gets wrong |
 | `items_filtered` on `unchanged` | How much of the feed was skipped before any agent call |
 | Cost per approved item | Enrichment cost per product published |

@@ -37,7 +37,7 @@ Other variables are not keys of the file: the [CLI reference](cli.md) names thos
 | `listen` | string | none; example `127.0.0.1:7070` | `MILLSTREAM_LISTEN` | host:port serve serves the API and the UI on (run: after ui.listen); empty: 127.0.0.1:7070 |
 | `registries` | mapping | none; example `{ lab: ghcr.io/monolithiclab/millstream-actions }` | `MILLSTREAM_REGISTRIES` | registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions }, or to { repository: \<prefix>, identity: \<regexp>, issuer: \<url> } to run only images under that prefix cosign verifies were signed by that identity (spec section 15.5) |
 | `secrets` | mapping | none; example `{ my-pipeline: { apiKey: { env: MY_API_KEY } } }` | `MILLSTREAM_SECRETS` | per pipeline, each secret's source ({ env } or { file }); unset: secrets read MILLSTREAM_SECRET_\<NAME> |
-| `prices` | mapping | none; example `{ claude-sonnet-5: { inPerMtok: 3, outPerMtok: 15 } }` | `MILLSTREAM_PRICES` | token prices of agent models, by model: { \<model>: { inPerMtok, outPerMtok } } in USD per million tokens |
+| `prices` | mapping | none; example `{ claude-sonnet-5-5: { inPerMtok: 3, outPerMtok: 15 } }` | `MILLSTREAM_PRICES` | token prices of agent models, by model: { \<model>: { inPerMtok, outPerMtok } } in USD per million tokens |
 
 ## `store`
 

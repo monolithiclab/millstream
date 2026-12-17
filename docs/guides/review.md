@@ -47,9 +47,10 @@ A decision names the version of the review the reviewer saw. One made on a revie
 refused as a conflict, and so is a second, different decision. Each decision records who, when, the reason and the
 diff of any edit.
 
-`notify` posts a message with a link to the item each time one parks or escalates. Slack's incoming webhooks render it,
-and any other receiver can read it as JSON. Set `ui.baseUrl` in the environment file, or the link points at
-`127.0.0.1:7070`.
+`notify` posts a message each time an item parks or escalates: the pipeline, the step, the item's key, the text
+`display` makes of it, and a link. The key and that text leave Millstream, so keep personal data out of them if the
+receiver must not have it. Slack's incoming webhooks render the message, and any other receiver can read it as JSON.
+Set `ui.baseUrl` in the environment file, or the link points at `127.0.0.1:7070`.
 
 ## Let a rule approve, and measure it
 
@@ -84,9 +85,10 @@ into proposals:
 
 | Pattern | Proposal |
 | --- | --- |
-| Rejections predictable from a field known upstream | A `filter` before the most expensive step it can precede, backtested to drop at most 1% of past approvals |
+| Five rejections or more that one field, known upstream, predicts | A `filter` before the most expensive step it can precede, backtested to drop at most 1% of past approvals |
 | Three edits or more of one field, from one step | A rule and examples in that step's lessons file |
 | 98% of at least 20 decisions are approvals without an edit | An `autoApprove` rule, still sampled |
 | Three rejections or more with a text and no reason code | New codes for `reasons` |
 
-The drafting agent sees reason codes, reason texts and edits, never who reviewed.
+The patterns are looked for in the last 24 hours. The drafting agent sees the reason codes, how many rejections came
+with a text and no code, and the edits; it sees neither the texts nor who reviewed.

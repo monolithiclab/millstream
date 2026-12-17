@@ -80,7 +80,7 @@
 ## improve: development only; millstream help environment lists its keys.
 
 ## token prices of agent models, by model: { <model>: { inPerMtok, outPerMtok } } in USD per million tokens
-# prices: { claude-sonnet-5: { inPerMtok: 3, outPerMtok: 15 } }   # MILLSTREAM_PRICES, example
+# prices: { claude-sonnet-5-5: { inPerMtok: 3, outPerMtok: 15 } }   # MILLSTREAM_PRICES, example
 
 # runtime:
 ##   container runtime: docker or podman

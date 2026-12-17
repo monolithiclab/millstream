@@ -11,11 +11,21 @@ edition has one user, behind one token.
 
 | Between | What holds |
 | --- | --- |
-| Pipelines | A pipeline gets only the secrets mapped for it, has its own limits, and takes turns with the others for nodes. It reads another's items only through a stream it imports |
-| Actions | Registry actions run in containers without capabilities, on a read-only root, without network unless their manifest asks for it. Local programs (`exec`) run as the node does, on a node started with `--allow-exec` and on the one inside `millstream run`: use them for code you trust |
-| Agents | A fresh container for each item, with the tools, MCP servers and network the manifest declares, and no secret beyond the step's config. On a laptop without Docker, only if `agents.allowUnsandboxed` is set |
-| Proposed code | A container without network or credentials, until a person accepts it. Actions with external effects are stubbed in a backtest |
+| Pipelines | A pipeline gets only the secrets mapped for it, once the environment file has a [`secrets`](../reference/environment-file.md) mapping: set one as soon as a deployment holds two pipelines. Without it, every pipeline reads the same `MILLSTREAM_SECRET_<NAME>` variables. Each has its own limits, and takes turns with the others for nodes. It reads another's items only through a stream it imports |
+| Actions | Registry actions run in containers without capabilities, on a read-only root, without network unless their manifest lists destinations. Local programs (`exec`) run as the node does, on the node inside `millstream run` and `millstream serve` and on remote nodes started with `--allow-exec`: use them for code you trust |
+| Agents | A fresh container for each item, with the tools the manifest lists, and without network unless it lists destinations. On a laptop without Docker, only if `agents.allowUnsandboxed` is set |
+| Proposed code | A container without network or credentials, until a person accepts it; from then on it runs as any action does. Actions with external effects are stubbed in a backtest |
 | Nodes | A node fetches a package or a file only for a delivery it holds at that moment. `millstream nodes revoke` refuses it from then on |
+
+Two limits to plan for:
+
+- **The network is all or nothing.** A manifest that lists any destination under `network` gets the container runtime's
+  ordinary network: the list says what the action needs, and Millstream does not enforce it. Where that matters,
+  restrict the node's outgoing traffic, on the host or with a proxy.
+- **An agent's container holds all of the pipeline's secrets.** The adapter, the program that calls the model, receives
+  every secret the pipeline declares, to redact them and to find the API key. It hands the harness that key alone, but
+  both share the container. Declare in a pipeline with an agent only the secrets you would give that agent, and move a
+  step needing a sensitive one, such as a CRM token, to a pipeline of its own that imports the stream.
 
 ## Agents read untrusted text
 
@@ -27,8 +37,12 @@ with no person in between. The warning is advice. What protects you is the pipel
 ## Secrets
 
 A pipeline file names secrets, and the environment file says where each comes from: an environment variable or a file.
-Values reach a node inside the deliveries that need them and are never written to its disk. They are replaced in logs,
-events, error messages, metric labels, transcripts and recordings.
+Values reach a node inside the pipeline's deliveries, and Millstream keeps them in memory there. What an action itself
+writes, a secret included, goes to the delivery's working directory, removed when its process ends: on a remote node,
+in memory when the host has a tmpfs (`$XDG_RUNTIME_DIR` or `/dev/shm`), else on disk, as on the engine's own node,
+readable by the node's user only.
+
+Millstream replaces the values in logs, events, error messages, metric labels, transcripts and recordings.
 
 ## Personal data
 
@@ -38,13 +52,16 @@ events, error messages, metric labels, transcripts and recordings.
   it, with everything derived from it, across pipelines, before it reports. It records neither the key nor the items
   asked for. Database backups taken before still hold them.
 - **Evidence bundles** carry keyed hashes in place of the fields listed under `redact`, name no reviewer, and expire.
-- **Logs** never hold a payload.
+- **Logs.** Millstream writes no payload to its logs itself. It does log what an action prints on standard error, and
+  the text of its errors, with only the secrets replaced: an action that prints an item has put it in the logs. A purge
+  does not reach the logs your host keeps, so expire them on the same schedule.
 
 [Retention and purge](deployment.md#retention-and-purge) covers the operation.
 
 ## Supply chain
 
-Registry actions and container images are pinned by digest in `millstream.lock`, and a registry may require a
+`millstream lock` pins each registry action and container image by digest in `millstream.lock`: from then on another
+image is refused, and until then `millstream check` warns. A registry may require a
 [signature](deployment.md#security) as well. Releases are signed, with an SBOM for each archive.
 
 ## Report a vulnerability

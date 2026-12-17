@@ -136,6 +136,9 @@ first is missing: identity, an accountable owner per agent, and records their ow
   lacks it (M2 resolves against local images only).
 - Container actions: enforcing the manifest's network destinations (M2 grants the default network to any declared
   list).
+- Agent steps: give an agent step's container only the secrets its action needs (its `apiKeySecret`, and those its
+  config reads). Today the adapter receives every secret the pipeline declares, for redaction, in the container the
+  harness and its tools run in (`engine/assign.go`, `node/launch.go`).
 - Agent harnesses: the `api` harness's tool loop over declared tools, and MCP servers for both harnesses (M2
   resolves either as unavailable).
 - The agent adapter reads its action (manifest, prompt, schemas) from the package directory on disk, like an exec

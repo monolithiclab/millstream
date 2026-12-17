@@ -53,8 +53,8 @@ the harness, and checks the answer against `output`. The harness is what talks t
 
 | `harness` | Runs | For |
 | --- | --- | --- |
-| `claude-code` | Claude Code in headless mode, with the manifest's `tools` and `mcp` as its allowlist | Work that needs tools, inside the sandbox |
-| `api` | One call to Anthropic's Messages API or, with `provider: openai` and a `baseUrl`, to any OpenAI-compatible endpoint, a local model included | A question whose answer is in the prompt: no tools, no MCP |
+| `claude-code` | Claude Code in headless mode, with the manifest's `tools` as its allowlist | Work that needs tools, inside the sandbox |
+| `api` | One call to Anthropic's Messages API or, with `provider: openai` and a `baseUrl`, to any OpenAI-compatible endpoint, a local model included | A question whose answer is in the prompt: no tools |
 
 Every key is in the [platform design](../specs/20261014.platform-design.md#61-manifest), section 6.1.
 
@@ -72,9 +72,11 @@ A model's answer is data from outside the system, and a crawled page or a docume
 - **Abstaining.** An agent that cannot answer should say so rather than guess. If the output schema admits
   `{"abstain": "<why>"}` (an `anyOf` alternative) and the prompt says when to use it, an abstention reaches the
   step's `fallback` instead of a downstream step.
-- **Allowlists.** An agent gets only the `tools`, `mcp` servers and `network` destinations its manifest lists, and no
-  secret beyond its config. In the sandbox its filesystem is read-only except its working directory. On a laptop
-  without Docker, agents run unsandboxed only when the environment file sets `agents.allowUnsandboxed: true`.
+- **The sandbox.** An agent gets only the `tools` its manifest lists, and its container's filesystem is read-only
+  except its working directory. It has no network unless `network` lists destinations, and then it has an ordinary one:
+  the list is not enforced. The container also holds every secret the pipeline declares, though the harness is given
+  only its API key: the [security model](security.md#isolation) says how to plan for both. On a laptop without Docker,
+  agents run unsandboxed only when the environment file sets `agents.allowUnsandboxed: true`.
 - **Effects need a person.** Declare `effects: external` on any action that changes something outside Millstream:
   an email, a CRM write, a payment. `millstream check` warns when an agent's output can reach such a step with no
   `review` without `autoApprove` between them. A `filter` does not count, since its condition says nothing about
@@ -127,7 +129,7 @@ so a change never alters work in flight, and `millstream rollback` reactivates t
     - output.score < 30
   judge:
     rubric: The score reflects the recent renovation.
-    model: claude-haiku-4-5
+    model: claude-sonnet-5-5
     apiKeySecret: anthropicKey
   ```
 
@@ -138,7 +140,7 @@ so a change never alters work in flight, and `millstream rollback` reactivates t
   ```yaml
   rules:
     - text: Listings without a surface area are not scored; return score 0 and reason "missingSurface".
-      source: proposal/p-0142
+      source: insight/in_81c1c912b20d93ff
   ```
 
 - **Reviews as evidence.** A [`review` step](review.md) with `reasons` and `editable` fields records why a person
@@ -177,7 +179,8 @@ Before an agent step goes to production:
 
 - [ ] The output schema is tight, and every field a later step reads is `required`.
 - [ ] The schema admits `abstain`, the prompt says when, and the step has a `fallback`.
-- [ ] `tools`, `mcp` and `network` list only what the agent needs; it runs in the sandbox.
+- [ ] `tools` lists only what the agent needs, `network` is empty unless it needs one, and it runs in the sandbox.
+- [ ] The pipeline declares only secrets you would give the agent.
 - [ ] Every action with `effects: external` downstream of the agent has a `review` before it.
 - [ ] Thresholds live in `filter` steps.
 - [ ] `maxCostUsd` is set, and the pipeline has `budget.dayUsd`.

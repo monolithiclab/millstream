@@ -47,7 +47,7 @@ type Environment struct {
 	Lessons    LessonsConfig                      `yaml:"lessons" env:"LESSONS"`
 	UI         UIConfig                           `yaml:"ui" env:"UI"`
 	Improve    Improve                            `yaml:"improve" env:"IMPROVE"`
-	Prices     map[string]Price                   `yaml:"prices" env:"PRICES" example:"{ claude-sonnet-5: { inPerMtok: 3, outPerMtok: 15 } }" doc:"token prices of agent models, by model: { <model>: { inPerMtok, outPerMtok } } in USD per million tokens"`
+	Prices     map[string]Price                   `yaml:"prices" env:"PRICES" example:"{ claude-sonnet-5-5: { inPerMtok: 3, outPerMtok: 15 } }" doc:"token prices of agent models, by model: { <model>: { inPerMtok, outPerMtok } } in USD per million tokens"`
 	Runtime    RuntimeConfig                      `yaml:"runtime" env:"RUNTIME"`
 	Agents     AgentsConfig                       `yaml:"agents" env:"AGENTS"`
 	Engine     EngineConfig                       `yaml:"engine" env:"ENGINE"`

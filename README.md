@@ -11,7 +11,7 @@ list, such as code replacing an agent, with the agent kept as its fallback.
 ```yaml
 steps:
   score:
-    action: lab/score-listing@2      # an agent action
+    action: ./actions/score-listing  # an agent action
     in: listings.unique
     out: listings.scored
   keep-good:

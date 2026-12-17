@@ -240,7 +240,7 @@ steps:
 | Local | `./actions/score` | An action directory of the package, with its `action.yaml` |
 | Builtin | `filter` | A step of the engine itself: `filter`, `dedupe` or `review` ([Builtins](#builtins)) |
 | Stock | `millstream/http-fetch` | An action that ships in the binary ([Stock actions](../guides/stock-actions.md)) |
-| Registry | `lab/score-listing@2` | An image of a registry the environment file names; `@2`, `@2.1` or `@2.1.0` |
+| Registry | `lab/pdf-report@2` | An image of a registry the environment file names; `@2`, `@2.1` or `@2.1.0` |
 
 ### Outputs
 
