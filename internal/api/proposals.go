@@ -46,6 +46,8 @@ type Proposal struct {
 	// Published is where its publish action put an accepted proposal, from its proposalPublished event; nil until
 	// then.
 	Published *Publication `json:"published,omitempty"`
+	// Outcome is its effect measured after release, nil until then.
+	Outcome *store.Outcome `json:"outcome,omitempty"`
 }
 
 // Publication is where a publish action put a proposal: a revision or a patch file.
@@ -62,7 +64,7 @@ func ToProposal(p store.Proposal) Proposal {
 		BaseRevision: p.BaseRevision, Patch: p.Patch, PatchSHA256: p.PatchSHA256, Paths: p.Paths,
 		Steps: p.Steps, Rationale: p.Rationale, Insights: p.Insights,
 		Fingerprint: p.Fingerprint, Report: p.Report, CreatedBy: p.CreatedBy, DecidedBy: p.DecidedBy, Reason: p.Reason,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, Outcome: p.Outcome}
 	if !p.DecidedAt.IsZero() {
 		out.DecidedAt = &p.DecidedAt
 	}

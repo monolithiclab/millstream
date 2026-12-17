@@ -1798,6 +1798,56 @@ export interface components {
         /** Format: date-time */
         at: string;
       };
+      outcome?: components['schemas']['ProposalOutcome'];
+    };
+    /** @description An applied proposal's effect, measured once over the runs after its application and as many before (spec section 11.3); absent until then. */
+    ProposalOutcome: {
+      /** @enum {string} */
+      verdict: 'met' | 'missed' | 'inconclusive';
+      /**
+       * @description Why it is inconclusive.
+       * @enum {string}
+       */
+      reason?: 'rolledBack' | 'historyExpired' | 'noInsight' | 'noFigure' | 'tooFewItems' | 'nothingToImprove';
+      /** @description The insight judged. */
+      insight?: string;
+      /** @description The step the insight concerns. */
+      step?: string;
+      /**
+       * @description The figure judged, lower being better.
+       * @enum {string}
+       */
+      figure?:
+        | 'p95Seconds'
+        | 'deadShare'
+        | 'rate'
+        | 'costPerOutput'
+        | 'editRate'
+        | 'rejectionRate'
+        | 'interventionRate'
+        | 'wasteShare'
+        | 'disagreementShare'
+        | 'costPerDelivery';
+      before: components['schemas']['OutcomeSide'];
+      after: components['schemas']['OutcomeSide'];
+      /** @description The figure after */
+      predicted: number | null;
+      /** @description The revision active when it was measured. */
+      revision: number;
+      /** Format: date-time */
+      measuredAt: string;
+    };
+    OutcomeSide: {
+      runs: number;
+      /** @description The items the figure is measured over. */
+      items: number;
+      figure: number | null;
+      /** @description The pipeline's cost per approved item */
+      costPerApprovedItem: number | null;
+      /** @description The share of reviewed items a person decided. */
+      interventionRate: number | null;
+      /** @description For a distill, after: the share the code answered itself. */
+      coverage: number | null;
     };
     ValidationReport: {
       passed: boolean;

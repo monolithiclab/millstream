@@ -813,7 +813,8 @@
       "unschedulable": "Non planifiable",
       "waste": "Gaspillage",
       "drift": "Dérive",
-      "distillable": "Remplaçable par du code"
+      "distillable": "Remplaçable par du code",
+      "missedEffect": "Effet manqué"
     },
     "raised": "relevé {{when}}",
     "title": {
@@ -824,7 +825,8 @@
       "unschedulable": "Aucun nœud ne peut exécuter {{step}}",
       "drift": "Le secours contredit {{step}}",
       "waste": "{{step}} a dépensé {{cost}} pour des items écartés ensuite",
-      "distillable": "{{step}} pourrait devenir du code"
+      "distillable": "{{step}} pourrait devenir du code",
+      "missedEffect": "La proposition {{id}} a manqué son effet"
     },
     "body": {
       "slowStep": "Elle occupe {{share}} du chemin critique sur les derniers runs ({{runs}}).",
@@ -834,7 +836,8 @@
       "drift": "Sur {{disagreed}} des {{audits}} audits, la sortie du secours différait de celle du principal ; le seuil est de {{threshold}}.",
       "waste": "Écartés par : {{steps}}.",
       "wasteMove": "Placer {{filter}} avant {{step}} éviterait cette dépense.",
-      "distillable": "{{share}} de ses champs de sortie sont bornés ou recopiés. Bornés : {{bounded}}. Recopiés : {{copied}}. Libres : {{free}}."
+      "distillable": "{{share}} de ses champs de sortie sont bornés ou recopiés. Bornés : {{bounded}}. Recopiés : {{copied}}. Libres : {{free}}.",
+      "missedEffect": "Depuis son application, {{step}} ne s’est pas amélioré comme sa validation le prévoyait. Annulez la révision ou corrigez-la."
     },
     "figure": {
       "p95": "Latence p95",
@@ -869,7 +872,9 @@
       "turns": "Tours par livraison, p95",
       "deliveriesCount": "livraisons : {{count}}",
       "reviewerAgreement": "Approuvés sans modification",
-      "reviewed": "décisions : {{count}}"
+      "reviewed": "décisions : {{count}}",
+      "before": "avant {{value}}",
+      "predicted": "Prévu"
     },
     "samples": "Items en exemple",
     "openMetrics": "Ouvrir dans les métriques",
@@ -889,7 +894,8 @@
       "config": "{{rate}} des {{decisions}} décisions à {{step}} approuvées sans modification : une règle autoApprove.",
       "reasons": "{{rejections}} rejets à {{step}} avec un texte et sans code de motif : de nouveaux codes.",
       "reasonCodes": "Codes de motif"
-    }
+    },
+    "openProposal": "Ouvrir la proposition"
   },
   "improve": {
     "explain": "Le pipeline improve rédige des propositions à partir des constats et des preuves ; le moteur valide chacune. À vous de les accepter ou de les rejeter.",
@@ -972,6 +978,41 @@
     "revalidated": "Validée à nouveau : {{state}}",
     "validatingNote": "Le moteur la valide : décidez une fois son rapport disponible.",
     "staleNote": "Sa base n’est plus la révision active. Revalider rebase le patch sur la révision active et relance la validation.",
+    "outcome": {
+      "title": "Effet après publication",
+      "met": "L’effet prévu est là",
+      "missed": "L’effet prévu n’est pas là",
+      "inconclusive": "Pas de verdict",
+      "predicted": "Prévu par la validation : {{figure}} {{value}}",
+      "tableLabel": "Effet, avant et après",
+      "measured": "Mesuré une fois, {{when}}, sur des runs d’avant et d’après son application",
+      "measuredAt": "Mesuré une fois sur {{step}}, {{when}}, sur des runs d’avant et d’après son application",
+      "perApproved": "Coût par item approuvé",
+      "intervention": "Items relus décidés par une personne",
+      "coverage": "Traité par le code lui-même",
+      "runs": "Runs comparés",
+      "items": "Items mesurés",
+      "reason": {
+        "rolledBack": "La révision a été annulée avant la fin d’assez de runs.",
+        "historyExpired": "La rétention a supprimé l’historique de certains des runs comparés.",
+        "noInsight": "Elle ne répond à aucun constat de ce déploiement.",
+        "noFigure": "Aucun chiffre ne dit si ce changement a aidé.",
+        "tooFewItems": "Trop peu d’items d’un côté.",
+        "nothingToImprove": "Le chiffre était déjà nul avant."
+      },
+      "figure": {
+        "p95Seconds": "Latence p95",
+        "deadShare": "Livraisons mortes de cet échec",
+        "rate": "Essais avec cet échec",
+        "costPerOutput": "Coût par sortie",
+        "editRate": "Approbations modifiées",
+        "rejectionRate": "Rejets",
+        "interventionRate": "Items décidés par une personne",
+        "wasteShare": "Coût des items écartés ensuite",
+        "disagreementShare": "Audits en désaccord",
+        "costPerDelivery": "Coût par livraison"
+      }
+    },
     "validation": {
       "title": "Validation",
       "running": "Validation en cours : vérification, évaluations et rejeu.",

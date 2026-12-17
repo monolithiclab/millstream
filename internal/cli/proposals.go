@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -148,11 +149,35 @@ func printProposal(w io.Writer, p api.Proposal, full bool) error {
 		}
 		fmt.Fprintln(w)
 	}
+	if p.Outcome != nil {
+		fmt.Fprintf(w, "outcome: %s\n", outcomeSummary(*p.Outcome))
+	}
 	if build := publish.BuildCommand(store.ProposalKind(p.Kind), p.Patch); build != "" {
 		fmt.Fprintf(w, "build: %s\n", build)
 	}
 	_, err := fmt.Fprintf(w, "\n%s", p.Patch)
 	return err
+}
+
+// outcomeSummary sums an applied proposal's measured effect up in a line.
+func outcomeSummary(o store.Outcome) string {
+	value := func(v *float64) string {
+		if v == nil {
+			return "-"
+		}
+		return strconv.FormatFloat(*v, 'f', -1, 64)
+	}
+	out := string(o.Verdict)
+	if o.Reason != "" {
+		out += " (" + string(o.Reason) + ")"
+	}
+	if o.Figure != "" {
+		out += fmt.Sprintf(", %s of %s %s before, %s after, %s predicted", o.Figure, o.Step, value(o.Before.Figure),
+			value(o.After.Figure), value(o.Predicted))
+	}
+	return out + fmt.Sprintf(" (%s before, %d after; cost per approved item $%s, then $%s; intervention rate %s, then %s)",
+		plural(o.Before.Runs, "run"), o.After.Runs, value(o.Before.CostPerApprovedItem), value(o.After.CostPerApprovedItem),
+		value(o.Before.InterventionRate), value(o.After.InterventionRate))
 }
 
 // validationSummary sums a validation report up in a line.

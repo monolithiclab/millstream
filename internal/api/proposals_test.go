@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/monolithiclab/millstream/internal/backtest"
 	"github.com/monolithiclab/millstream/internal/engine"
 	"github.com/monolithiclab/millstream/internal/pipeline"
 	"github.com/monolithiclab/millstream/internal/publish"
+	"github.com/monolithiclab/millstream/internal/store"
 	"github.com/monolithiclab/millstream/internal/store/sqlite"
 	"github.com/monolithiclab/millstream/internal/testdir"
 )
@@ -168,6 +170,17 @@ func TestProposalActions(t *testing.T) {
 		one.Published == nil || one.Published.Publisher != "apply" || one.Published.Location != "2" ||
 		one.Published.At.IsZero() {
 		t.Fatalf("published proposal %+v, %v", one.Published, err)
+	}
+	// And once applied and measured, what it did.
+	figure := 0.5
+	if err := st.RecordOutcome(t.Context(), p1.ID, store.Outcome{Verdict: store.OutcomeInconclusive,
+		Reason: store.OutcomeTooFewItems, Insight: "in_1", Step: "pass", Figure: "deadShare", Revision: 2,
+		Before: store.OutcomeSide{Runs: 1, Items: 3, Figure: &figure}, MeasuredAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if o := proposal(call(http.MethodGet, "/proposals/"+p1.ID, "", "", http.StatusOK)).Outcome; o == nil ||
+		o.Reason != store.OutcomeTooFewItems || *o.Before.Figure != figure || o.Before.InterventionRate != nil {
+		t.Fatalf("outcome %+v", o)
 	}
 	var all []Proposal
 	if err := json.Unmarshal(call(http.MethodGet, "/proposals?pipeline=extra", "", tok.Token, http.StatusOK),

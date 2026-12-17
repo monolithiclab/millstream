@@ -1145,6 +1145,23 @@ const demoInsights: Insight[] = [
       samples: [],
     },
   }),
+  insight('in_missed_score', {
+    kind: 'missedEffect',
+    scope: 'score',
+    state: 'acknowledged',
+    openedAt: '2026-10-08T08:10:00Z',
+    summary: 'proposal p-0142 missed its effect: deadShare is 0.06, was 0.08, predicted 0.01',
+    evidence: {
+      proposal: 'p-0142',
+      insight: 'in_fail_score',
+      figure: 'deadShare',
+      before: 0.08,
+      after: 0.06,
+      predicted: 0.01,
+      measuredAt: '2026-10-08T08:10:00Z',
+      samples: [],
+    },
+  }),
   insight('in_unsched_render', {
     kind: 'unschedulable',
     scope: 'render',
@@ -1687,6 +1704,18 @@ const demoProposals: Proposal[] = [
       publisher: 'patch-file',
       location: 'proposals/p-0142.patch',
       at: '2026-10-03T08:05:00Z',
+    },
+    // Applied, then measured over the runs of a week: the failures fell, though less than predicted.
+    outcome: {
+      verdict: 'missed',
+      insight: 'in_fail_score',
+      step: 'score',
+      figure: 'deadShare',
+      before: { runs: 5, items: 480, figure: 0.08, costPerApprovedItem: 0.31, interventionRate: 0.42, coverage: null },
+      after: { runs: 5, items: 512, figure: 0.06, costPerApprovedItem: 0.3, interventionRate: 0.4, coverage: null },
+      predicted: 0.01,
+      revision: 14,
+      measuredAt: '2026-10-08T08:10:00Z',
     },
   }),
 ];

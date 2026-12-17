@@ -12,6 +12,7 @@ export function useInsightKindLabel() {
     waste: t('insights.kind.waste'),
     drift: t('insights.kind.drift'),
     distillable: t('insights.kind.distillable'),
+    missedEffect: t('insights.kind.missedEffect'),
   };
   return (kind: string) => labels[kind] ?? kind;
 }

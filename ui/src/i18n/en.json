@@ -813,7 +813,8 @@
       "unschedulable": "Unschedulable",
       "waste": "Waste",
       "drift": "Drift",
-      "distillable": "Could be code"
+      "distillable": "Could be code",
+      "missedEffect": "Missed effect"
     },
     "raised": "raised {{when}}",
     "title": {
@@ -824,7 +825,8 @@
       "unschedulable": "No node can run {{step}}",
       "drift": "The fallback disagrees with {{step}}",
       "waste": "{{step}} spent {{cost}} on items discarded later",
-      "distillable": "{{step}} could become code"
+      "distillable": "{{step}} could become code",
+      "missedEffect": "Proposal {{id}} missed its effect"
     },
     "body": {
       "slowStep": "It holds {{share}} of the critical path across the last runs ({{runs}}).",
@@ -834,7 +836,8 @@
       "drift": "On {{disagreed}} of {{audits}} audits, the fallback’s output differed from the primary’s; the threshold is {{threshold}}.",
       "waste": "Discarded by: {{steps}}.",
       "wasteMove": "Moving {{filter}} before {{step}} would save it.",
-      "distillable": "{{share}} of its output fields are bounded or copied. Bounded: {{bounded}}. Copied: {{copied}}. Free: {{free}}."
+      "distillable": "{{share}} of its output fields are bounded or copied. Bounded: {{bounded}}. Copied: {{copied}}. Free: {{free}}.",
+      "missedEffect": "Since it was applied, {{step}} has not improved as its validation predicted. Roll the revision back, or fix it."
     },
     "figure": {
       "p95": "p95 latency",
@@ -869,7 +872,9 @@
       "turns": "Turns per delivery, p95",
       "deliveriesCount": "deliveries: {{count}}",
       "reviewerAgreement": "Approved without an edit",
-      "reviewed": "decisions: {{count}}"
+      "reviewed": "decisions: {{count}}",
+      "before": "before {{value}}",
+      "predicted": "Predicted"
     },
     "samples": "Sample items",
     "openMetrics": "Open in metrics",
@@ -889,7 +894,8 @@
       "config": "{{rate}} of {{decisions}} decisions at {{step}} approved without an edit: an autoApprove rule.",
       "reasons": "{{rejections}} rejections at {{step}} with a text and no reason code: new codes.",
       "reasonCodes": "Reason codes"
-    }
+    },
+    "openProposal": "Open the proposal"
   },
   "improve": {
     "explain": "The improve pipeline drafts proposals from insights and evidence; the engine validates each one. You accept or reject them.",
@@ -972,6 +978,41 @@
     "revalidated": "Validated again: {{state}}",
     "validatingNote": "The engine is validating it: decide once its report is in.",
     "staleNote": "Its base is no longer the active revision. Revalidating rebases the patch onto the active revision and runs the validation again.",
+    "outcome": {
+      "title": "Effect after release",
+      "met": "It did what was predicted",
+      "missed": "It missed its effect",
+      "inconclusive": "No verdict",
+      "predicted": "Predicted by the validation: {{figure}} {{value}}",
+      "tableLabel": "Effect, before and after",
+      "measured": "Measured once, {{when}}, over runs before and after it was applied",
+      "measuredAt": "Measured once at {{step}}, {{when}}, over runs before and after it was applied",
+      "perApproved": "Cost per approved item",
+      "intervention": "Reviewed items a person decided",
+      "coverage": "Answered by the code itself",
+      "runs": "Runs compared",
+      "items": "Items measured",
+      "reason": {
+        "rolledBack": "The revision was rolled back before enough runs settled.",
+        "historyExpired": "Retention deleted the history of some of the runs compared.",
+        "noInsight": "It answers no insight this deployment holds.",
+        "noFigure": "No figure says whether this change helped.",
+        "tooFewItems": "Too few items on one side.",
+        "nothingToImprove": "The figure was already zero before."
+      },
+      "figure": {
+        "p95Seconds": "p95 latency",
+        "deadShare": "Deliveries dead of this failure",
+        "rate": "Attempts with this failure",
+        "costPerOutput": "Cost per output",
+        "editRate": "Edited approvals",
+        "rejectionRate": "Rejections",
+        "interventionRate": "Items a person decided",
+        "wasteShare": "Cost spent on discarded items",
+        "disagreementShare": "Audits that disagreed",
+        "costPerDelivery": "Cost per delivery"
+      }
+    },
     "validation": {
       "title": "Validation",
       "running": "Validating now: check, evals and backtest.",

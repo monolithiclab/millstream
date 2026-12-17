@@ -239,6 +239,45 @@ describe('ProposalScreen', () => {
     expect(screen.queryByRole('button', { name: /Accept|Reject|Revalidate/ })).not.toBeInTheDocument();
   });
 
+  it('shows what an applied proposal did, before, after and predicted', async () => {
+    await open('p-0142');
+    const effect = section('Effect after release');
+    expect(effect).toHaveTextContent('It missed its effect');
+    expect(effect).toHaveTextContent('Predicted by the validation: Deliveries dead of this failure 1%');
+    const measures = within(effect).getByRole('table', { name: /^Measured once at score, / });
+    const row = (name: string) => within(measures).getByRole('row', { name: new RegExp(`^${name}`) });
+    expect(row('Deliveries dead of this failure')).toHaveTextContent(/8%6%$/);
+    expect(row('Cost per approved item')).toHaveTextContent('$0.31$0.30');
+    expect(row('Reviewed items a person decided')).toHaveTextContent('42%40%');
+    expect(row('Items measured')).toHaveTextContent('480512');
+  });
+
+  it('says why an outcome has no verdict, in French too', async () => {
+    const side = { runs: 2, items: 0, figure: null, costPerApprovedItem: null, interventionRate: null, coverage: null };
+    const proposals = demoFixtures.proposals.map((p) =>
+      p.id === 'p-0142'
+        ? {
+            ...p,
+            outcome: {
+              verdict: 'inconclusive' as const,
+              reason: 'noInsight' as const,
+              before: side,
+              after: { ...side, coverage: 0.7 },
+              predicted: null,
+              revision: 14,
+              measuredAt: '2026-10-08T08:10:00Z',
+            },
+          }
+        : p,
+    );
+    await open('p-0142', new FakeApi({ ...demoFixtures, proposals }), 'fr');
+    const effect = section('Effet après publication');
+    expect(effect).toHaveTextContent('Pas de verdictElle ne répond à aucun constat de ce déploiement.');
+    expect(within(effect).getByRole('row', { name: /^Traité par le code/ })).toHaveTextContent(/—70\s%$/);
+    expect(within(effect).getByRole('row', { name: /^Coût par item approuvé/ })).toHaveTextContent('——');
+    expect(within(effect).queryByRole('row', { name: /^Items mesurés/ })).not.toBeInTheDocument();
+  });
+
   it('says when the proposal cannot be read', async () => {
     renderApp({ route: route('nope') });
     expect(await screen.findByRole('alert')).toHaveTextContent(

@@ -127,3 +127,21 @@ func Test_printProposalBuild(t *testing.T) {
 		t.Errorf("config proposal shows a build line: %q", out.String())
 	}
 }
+
+// printProposal gives an applied proposal's measured effect, or why there is no verdict.
+func Test_outcomeSummary(t *testing.T) {
+	half, tenth := 0.5, 0.1
+	side := store.OutcomeSide{Runs: 5, Items: 40, Figure: &half, CostPerApprovedItem: &tenth}
+	for want, o := range map[string]store.Outcome{
+		"missed, editRate of gate 0.5 before, 0.5 after, 0.1 predicted (5 runs before, 5 after; cost per approved item " +
+			"$0.1, then $0.1; intervention rate -, then -)": {Verdict: store.OutcomeMissed, Step: "gate",
+			Figure: "editRate", Before: side, After: side, Predicted: &tenth},
+		"inconclusive (noInsight) (5 runs before, 1 after; cost per approved item $0.1, then $-; intervention rate -, " +
+			"then -)": {Verdict: store.OutcomeInconclusive, Reason: store.OutcomeNoInsight, Before: side,
+			After: store.OutcomeSide{Runs: 1}},
+	} {
+		if got := outcomeSummary(o); got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
+	}
+}

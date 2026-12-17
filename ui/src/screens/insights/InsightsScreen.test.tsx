@@ -36,9 +36,9 @@ describe('InsightsScreen', () => {
 
   it('lists what needs attention, by kind, each with its evidence and a way in', async () => {
     await open();
-    expect(screen.getByRole('button', { name: 'Needs attention 6' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Needs attention 7' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Resolved 1' })).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(6);
+    expect(screen.getAllByRole('article')).toHaveLength(7);
 
     const slow = card(/enrich is slowing runs down/);
     expect(slow).toHaveTextContent('OpenSlow stepenrichraised 2 days ago');
@@ -75,10 +75,10 @@ describe('InsightsScreen', () => {
   it('filters by kind and step', async () => {
     const { user } = await open();
     await user.click(screen.getByRole('checkbox', { name: /Slow step/ }));
-    expect(screen.getAllByRole('article')).toHaveLength(5);
+    expect(screen.getAllByRole('article')).toHaveLength(6);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Step' }), 'score');
-    expect(screen.getAllByRole('article')).toHaveLength(4);
-    for (const kind of [/Failure cluster/, /Drift/, /Waste/, /Could be code/]) {
+    expect(screen.getAllByRole('article')).toHaveLength(5);
+    for (const kind of [/Failure cluster/, /Drift/, /Waste/, /Could be code/, /Missed effect/]) {
       await user.click(screen.getByRole('checkbox', { name: kind }));
     }
     expect(screen.getByText('Nothing needs attention')).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe('InsightsScreen', () => {
   it('drops a step filter that does not apply to the tab shown', async () => {
     const { user } = await open();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Step' }), 'score');
-    expect(screen.getAllByRole('article')).toHaveLength(4);
+    expect(screen.getAllByRole('article')).toHaveLength(5);
     await user.click(screen.getByRole('button', { name: 'Muted 1' }));
     expect(card(/No node can run render/)).toBeInTheDocument();
   });
@@ -114,7 +114,7 @@ describe('InsightsScreen', () => {
     expect(api.calls).toEqual([{ method: 'acknowledgeInsight', args: ['listings-daily', 'in_slow_enrich'] }]);
     await vi.waitFor(() => expect(within(card(/enrich is slowing/)).getByText('Acknowledged')).toBeInTheDocument());
     await user.click(within(card(/2 failures/)).getByRole('button', { name: 'Mute' }));
-    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(5));
+    await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(6));
     expect(screen.getByRole('button', { name: 'Muted 2' })).toBeInTheDocument();
   });
 
@@ -170,6 +170,18 @@ describe('InsightsScreen', () => {
     );
     expect(review).toHaveTextContent('Lessons6 edits of /marginPct written by score: a lesson.');
     expect(review).toHaveTextContent('Reason codes3 rejections at analyst-review with a text and no reason code');
+  });
+
+  it('reads a missed effect, and links the proposal', async () => {
+    await open();
+    const missed = card(/Proposal p-0142 missed its effect/);
+    expect(missed).toHaveTextContent('Since it was applied, score has not improved as its validation predicted.');
+    expect(missed).toHaveTextContent('Deliveries dead of this failure6%before 8%');
+    expect(missed).toHaveTextContent('Predicted1%');
+    expect(within(missed).getByRole('link', { name: 'Open the proposal' })).toHaveAttribute(
+      'href',
+      '/p/listings-daily/improve/p-0142',
+    );
   });
 
   it('suggests moving a filter upstream, and names the config hint', async () => {

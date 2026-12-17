@@ -46,6 +46,13 @@ for (const theme of themes) {
         await page.keyboard.press('?');
         await expect(page.getByRole('dialog')).toBeVisible();
         await expectNoViolations(page);
+
+        // A proposal measured after its release: a state the e2e fixture, whose proposals stay unapplied, lacks.
+        await page.goto('/p/listings-daily/improve/p-0142?demo');
+        await expect(
+          page.getByRole('region', { name: language === 'en' ? 'Effect after release' : 'Effet après publication' }),
+        ).toBeVisible();
+        await expectNoViolations(page);
       });
     }
   }

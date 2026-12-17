@@ -11,14 +11,12 @@ import { ErrorText } from '../../common/Copy';
 import { ScrollRegion } from '../../common/ScrollRegion';
 import { StatusText, Tag } from '../../common/Status';
 import { useFormat, type Format } from '../../common/useFormat';
+import { table, td, th } from './table';
 
 // The backtest's thresholds (spec 11.3): an agreement may fall by at most two points, the failure rate not at all.
 const MAX_AGREEMENT_DROP = 0.02;
 
 const subheading = 'm-0 text-small font-bold';
-const table = 'w-full border-collapse text-small';
-const th = 'border-b border-line px-3 py-2 text-left text-tiny font-bold text-ink-3';
-const td = 'border-b border-line px-3 py-2 align-top';
 
 function Verdict({ passed, label }: { passed: boolean; label?: string | undefined }) {
   const { t } = useTranslation();

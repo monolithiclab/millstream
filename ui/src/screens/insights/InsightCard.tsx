@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { withQuery } from '../../api/api';
+import { enc, withQuery } from '../../api/api';
 import { useApi } from '../../api/context';
 import type { Insight, InsightState, ProposalKind } from '../../api/schema';
 import { Id } from '../../common/Id';
 import { errorMessage } from '../../common/Notice';
 import { ErrorState } from '../../common/States';
 import { useInsightKindLabel } from '../../common/insightKind';
+import { useOutcomeFigure } from '../../common/outcome';
 import { PROPOSAL_KINDS, useProposalKindLabel } from '../../common/proposal';
 import { StatusBadge, Tag, useStatusLabel, type StatusKey } from '../../common/Status';
 import { buttons, card } from '../../common/styles';
@@ -49,6 +50,7 @@ function useReading(insight: Insight): Reading {
   const f = useFormat();
   const ev = insight.evidence as Evidence;
   const step = insight.scope;
+  const figureOf = useOutcomeFigure();
   // An evidence figure, or a dash when the engine had too little data for it.
   const fig = (key: string, format: (v: number) => string) => {
     const v = num(ev, key);
@@ -235,6 +237,25 @@ function useReading(insight: Insight): Reading {
         ],
         open: { to: '/nodes', label: t('insights.openNodes') },
       };
+    case 'missedEffect': {
+      const figure = figureOf(str(ev, 'figure'));
+      return {
+        title: t('insights.title.missedEffect', { id: str(ev, 'proposal') }),
+        body: t('insights.body.missedEffect', { step }),
+        figures: [
+          {
+            label: figure.label,
+            value: fig('after', figure.format),
+            sub: t('insights.figure.before', { value: fig('before', figure.format) }),
+          },
+          { label: t('insights.figure.predicted'), value: fig('predicted', figure.format) },
+        ],
+        open: {
+          to: pipelinePath(insight.pipeline, `improve/${enc(str(ev, 'proposal'))}`),
+          label: t('insights.openProposal'),
+        },
+      };
+    }
     default:
       // A kind this UI does not know yet: the engine's own summary, which is in English.
       return { title: insight.kind, body: <span lang="en">{insight.summary}</span>, figures: [] };

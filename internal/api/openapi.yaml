@@ -1920,6 +1920,42 @@ components:
             publisher: { type: string, description: "improve.publish's action: apply or patch-file." }
             location: { type: string, description: The revision apply created or the file patch-file wrote. }
             at: { type: string, format: date-time }
+        outcome: { $ref: "#/components/schemas/ProposalOutcome" }
+    ProposalOutcome:
+      type: object
+      description: An applied proposal's effect, measured once over the runs after its application and as many before
+        (spec section 11.3); absent until then.
+      required: [verdict, before, after, predicted, revision, measuredAt]
+      additionalProperties: false
+      properties:
+        verdict: { type: string, enum: [met, missed, inconclusive] }
+        reason:
+          type: string
+          enum: [rolledBack, historyExpired, noInsight, noFigure, tooFewItems, nothingToImprove]
+          description: Why it is inconclusive.
+        insight: { type: string, description: The insight judged. }
+        step: { type: string, description: The step the insight concerns. }
+        figure:
+          type: string
+          enum: [p95Seconds, deadShare, rate, costPerOutput, editRate, rejectionRate, interventionRate, wasteShare,
+            disagreementShare, costPerDelivery]
+          description: The figure judged, lower being better.
+        before: { $ref: "#/components/schemas/OutcomeSide" }
+        after: { $ref: "#/components/schemas/OutcomeSide" }
+        predicted: { type: [number, "null"], description: The figure after, as the validation predicted it. }
+        revision: { type: integer, description: The revision active when it was measured. }
+        measuredAt: { type: string, format: date-time }
+    OutcomeSide:
+      type: object
+      required: [runs, items, figure, costPerApprovedItem, interventionRate, coverage]
+      additionalProperties: false
+      properties:
+        runs: { type: integer }
+        items: { type: integer, description: The items the figure is measured over. }
+        figure: { type: [number, "null"] }
+        costPerApprovedItem: { type: [number, "null"], description: The pipeline's cost per approved item, in dollars. }
+        interventionRate: { type: [number, "null"], description: The share of reviewed items a person decided. }
+        coverage: { type: [number, "null"], description: "For a distill, after: the share the code answered itself." }
     ValidationReport:
       type: object
       required: [passed, baseRevision, patchSha256]

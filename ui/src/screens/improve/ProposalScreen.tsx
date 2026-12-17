@@ -19,6 +19,7 @@ import { pipelinePath } from '../../routes';
 import { SampleLinks, samplesOf } from '../insights/InsightCard';
 import { ScreenPage } from '../ScreenPage';
 import { DiffViewer } from './DiffViewer';
+import { Outcome } from './Outcome';
 import { ValidationReport } from './ValidationReport';
 
 type Dialog = 'accept' | 'reject' | null;
@@ -143,6 +144,12 @@ function ProposalView({
           {p.state === 'validating' && <p className="m-0 text-tiny text-ink-2">{t('improve.validatingNote')}</p>}
           {p.state === 'stale' && <p className="m-0 text-tiny text-ink-2">{t('improve.staleNote')}</p>}
         </Card>
+
+        {p.outcome !== undefined && (
+          <Card title={t('improve.outcome.title')}>
+            <Outcome outcome={p.outcome} />
+          </Card>
+        )}
 
         <Card title={t('improve.validation.title')}>
           <ValidationReport report={p.report} state={p.state} />
