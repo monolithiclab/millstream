@@ -127,7 +127,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
         "400": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
-        "204": { description: Paused, or disabled (or disabled already). }
+        "204": { description: "Paused, or disabled (or disabled already)." }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
   /pipelines/{pipeline}/resume:
@@ -559,7 +559,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
         "200": { $ref: "#/components/responses/Artifact" }
         "206": { $ref: "#/components/responses/ArtifactRange" }
-        "304": { description: Not modified, the client's copy (If-None-Match on the ETag) is current. }
+        "304": { description: "Not modified, the client's copy (If-None-Match on the ETag) is current." }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /pipelines/{pipeline}/deliveries/{delivery}:
@@ -588,7 +588,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
         "200": { $ref: "#/components/responses/Artifact" }
         "206": { $ref: "#/components/responses/ArtifactRange" }
-        "304": { description: Not modified, the client's copy (If-None-Match on the ETag) is current. }
+        "304": { description: "Not modified, the client's copy (If-None-Match on the ETag) is current." }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
@@ -1477,8 +1477,8 @@ components:
         pipeline: { type: string }
         revision: { type: integer }
         kind: { type: string, enum: [trigger, replay, import] }
-        trigger: { type: string, description: The trigger, or for an import run the imported stream. }
-        triggerKey: { type: string, description: The scheduled time or request id, or for an import run the producer run. }
+        trigger: { type: string, description: "The trigger, or for an import run the imported stream." }
+        triggerKey: { type: string, description: "The scheduled time or request id, or for an import run the producer run." }
         triggerSource: { type: string, enum: [cron, manual, webhook, import, insight] }
         scheduledAt: { type: string, format: date-time }
         generation: { type: integer }
@@ -1677,7 +1677,7 @@ components:
       additionalProperties: false
       properties:
         id: { type: string }
-        pipeline: { type: string, description: The item's pipeline, another one for an item reached through an imported stream. }
+        pipeline: { type: string, description: "The item's pipeline, another one for an item reached through an imported stream." }
         runId: { type: string }
         stream: { type: string }
         step: { type: string }
@@ -1806,7 +1806,7 @@ components:
                 description: The package's files by slash-separated path, each base64.
                 additionalProperties: { type: string, contentEncoding: base64 }
         force: { type: boolean, description: Let through breaking an importer's contract. }
-        message: { type: string, description: Why, kept with each revision. }
+        message: { type: string, description: "Why, kept with each revision." }
     ApplyResponse:
       type: object
       required: [revisions, warnings]
@@ -1872,16 +1872,16 @@ components:
       properties:
         pipeline: { type: string }
         kind: { $ref: "#/components/schemas/ProposalKind" }
-        patch: { type: string, description: A unified diff of the package, as git diff writes it. }
+        patch: { type: string, description: "A unified diff of the package, as git diff writes it." }
         rationale: { type: string }
         insights: { type: array, items: { type: string }, description: The ids of the insights it answers. }
-        fingerprint: { type: string, description: Names the idea; derived from the pipeline, kind, insights and paths when empty. }
+        fingerprint: { type: string, description: "Names the idea; derived from the pipeline, kind, insights and paths when empty." }
     ProposalDecision:
       type: object
       additionalProperties: false
       properties:
-        patchSha256: { type: string, description: Accepting, the hash of the patch the decider saw. }
-        reason: { type: string, description: Rejecting, why; required. }
+        patchSha256: { type: string, description: "Accepting, the hash of the patch the decider saw." }
+        reason: { type: string, description: "Rejecting, why; required." }
     Proposal:
       type: object
       required: [id, pipeline, kind, state, baseRevision, patch, patchSha256, paths, steps, rationale, insights,
@@ -1994,7 +1994,7 @@ components:
           required: [passed]
           properties:
             passed: { type: boolean }
-            skipped: { type: string, description: Why the backtest did not run (check failed, or the backtest was refused); it did not pass. }
+            skipped: { type: string, description: "Why the backtest did not run (check failed, or the backtest was refused); it did not pass." }
             report: { description: "The backtest's report, shaped as the BacktestReport schema." }
     EvalReport:
       type: object
@@ -2002,7 +2002,7 @@ components:
       properties:
         step: { type: string }
         action: { type: string }
-        after: { type: string, description: The step's action after the patch, when it changes. }
+        after: { type: string, description: "The step's action after the patch, when it changes." }
         passed: { type: boolean }
         error: { type: string }
         cases:
@@ -2039,7 +2039,7 @@ components:
         scope: { type: string, enum: [key, item] }
         pipeline: { type: string, description: The pipeline the request named. }
         state: { type: string, enum: [erasing, sweeping, done] }
-        items: { type: integer, description: The items fenced, descendants and copies included. }
+        items: { type: integer, description: "The items fenced, descendants and copies included." }
         erased: { type: integer }
         pipelines: { type: array, items: { type: string } }
         bundles: { type: array, items: { type: string }, description: The evidence bundles exported holding a key it erased. }
@@ -2056,7 +2056,7 @@ components:
       required: [bundle]
       additionalProperties: false
       properties:
-        bundle: { type: string, format: byte, description: The bundle, base64. }
+        bundle: { type: string, format: byte, description: "The bundle, base64." }
     EvidenceImport:
       type: object
       required: [id, pipeline, items, exportedAt, expiresAt, productionRevision, localRevision, diverged]
@@ -2068,7 +2068,7 @@ components:
         exportedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         productionRevision: { type: string, description: The package hash of the revision the bundle was exported on. }
-        localRevision: { type: string, description: The package hash of this deployment's active revision, empty when the pipeline is not applied. }
+        localRevision: { type: string, description: "The package hash of this deployment's active revision, empty when the pipeline is not applied." }
         diverged: { type: boolean, description: The two revisions differ. }
     BacktestReport:
       type: object
@@ -2083,7 +2083,7 @@ components:
         bundles: { type: array, items: { type: string }, description: The evidence bundles read. }
         changedSteps: { type: array, items: { type: string } }
         sampled: { type: integer }
-        strata: { type: object, additionalProperties: { type: integer }, description: The sample by outcome (done, filtered, dead, approved, rejected, edited). }
+        strata: { type: object, additionalProperties: { type: integer }, description: "The sample by outcome (done, filtered, dead, approved, rejected, edited)." }
         runs: { type: integer, description: The historical runs fired again. }
         before: { $ref: "#/components/schemas/BacktestMetrics" }
         after: { $ref: "#/components/schemas/BacktestMetrics" }
@@ -2108,7 +2108,7 @@ components:
               packageHash: { type: string }
               sampled: { type: integer }
         warnings: { type: array, items: { type: string } }
-        costUsd: { type: number, description: What both replays cost, charged to improve.budget.dayUsd. }
+        costUsd: { type: number, description: "What both replays cost, charged to improve.budget.dayUsd." }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
     BacktestMetrics:
@@ -2117,24 +2117,24 @@ components:
       additionalProperties: false
       properties:
         compared: { type: integer, description: Deliveries with a historical counterpart (the same step and input item). }
-        agreed: { type: integer, description: Those that ended alike, the same state and outputs. }
-        agreement: { type: number, description: agreed / compared, 0 when none. }
+        agreed: { type: integer, description: "Those that ended alike, the same state and outputs." }
+        agreement: { type: number, description: "agreed / compared, 0 when none." }
         unreviewedCompared: { type: integer, description: The compared deliveries no decided review lies below. }
         unreviewedAgreed: { type: integer }
-        unreviewedAgreement: { type: number, description: unreviewedAgreed / unreviewedCompared, 0 when none. }
+        unreviewedAgreement: { type: number, description: "unreviewedAgreed / unreviewedCompared, 0 when none." }
         reviewedCompared: { type: integer, description: The compared deliveries whose outputs lead to a decided review. }
         reviewedAgreed: { type: integer }
-        reviewedAgreement: { type: number, description: reviewedAgreed / reviewedCompared, 0 when none. }
+        reviewedAgreement: { type: number, description: "reviewedAgreed / reviewedCompared, 0 when none." }
         towardReviewers: { type: integer, description: "Reviewed deliveries that ended unlike history but as the reviewers corrected them: an edit or rejection below, and every review below agrees." }
         towardReviewersShare: { type: number, description: "towardReviewers / reviewedCompared: how far the reviewed agreement may fall beyond the tolerance." }
-        newlyReached: { type: integer, description: Deliveries without a historical counterpart, items the patch admits. }
+        newlyReached: { type: integer, description: "Deliveries without a historical counterpart, items the patch admits." }
         noLongerReached: { type: integer, description: Historical deliveries on the sampled lineages the replay never made. }
         reviewed: { type: integer, description: Decided reviews on the sampled lineages. }
         reviewAgreed: { type: integer, description: "Those the replay agrees with: approved still reaching the review, edited reaching it with the edited values, rejected no longer reaching it." }
         reviewAgreement: { type: number }
         approved: { type: integer, description: The approvals among the reviews. }
         approvalsDropped: { type: integer, description: The approved items the replay no longer brings to their review. }
-        ran: { type: integer, description: Deliveries an action or builtin ran, not stubbed. }
+        ran: { type: integer, description: "Deliveries an action or builtin ran, not stubbed." }
         failed: { type: integer }
         failureRate: { type: number }
         costUsd: { type: number }
@@ -2146,7 +2146,7 @@ components:
       properties:
         step: { type: string }
         stream: { type: string, description: An imported stream of the pipeline to back-fill; run does not apply. }
-        since: { type: string, description: Only the items published within this duration (7d, 12h). }
+        since: { type: string, description: "Only the items published within this duration (7d, 12h)." }
         run: { type: string, description: Only this run's items. }
         where: { type: string, description: Only the items for which this CEL expression holds. }
         revision: { type: integer, description: The revision to run on; the active one by default. }
@@ -2259,7 +2259,7 @@ components:
         pipeline: { type: string }
         id: { type: string }
         kind: { type: string }
-        scope: { type: string, description: The step it concerns, or pipeline. }
+        scope: { type: string, description: "The step it concerns, or pipeline." }
         severity: { type: string, enum: [info, warning, error] }
         state: { $ref: "#/components/schemas/InsightState" }
         summary: { type: string }
@@ -2279,11 +2279,11 @@ components:
       properties:
         pipeline: { type: string }
         step: { type: string }
-        agent: { type: string, description: The step's agent action, kept as the distilled action's fallback. }
+        agent: { type: string, description: "The step's agent action, kept as the distilled action's fallback." }
         source: { type: string, enum: [local, evidence] }
         holdoutFrom: { type: string, format: date-time, description: The holdout is the entities first seen at or after it. }
         pairs: { type: integer, description: Every pair of the step. }
-        holdout: { type: integer, description: The pairs of the holdout, never served. }
+        holdout: { type: integer, description: "The pairs of the holdout, never served." }
         training:
           type: array
           items:
@@ -2423,7 +2423,7 @@ components:
           format: date-time
           description: When the engine took the leadership lock (active) or began to wait for it (standby).
         epoch: { type: integer, description: The active engine's leadership epoch. }
-        address: { type: string, description: Where the active engine serves its API, when it serves one. }
+        address: { type: string, description: "Where the active engine serves its API, when it serves one." }
     Node:
       type: object
       required: [id, embedded, version, behind, slots, leases, labels, runtimes, state, health]

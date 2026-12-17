@@ -1413,9 +1413,9 @@ export interface components {
       revision: number;
       /** @enum {string} */
       kind: 'trigger' | 'replay' | 'import';
-      /** @description The trigger */
+      /** @description The trigger, or for an import run the imported stream. */
       trigger?: string;
-      /** @description The scheduled time or request id */
+      /** @description The scheduled time or request id, or for an import run the producer run. */
       triggerKey: string;
       /** @enum {string} */
       triggerSource: 'cron' | 'manual' | 'webhook' | 'import' | 'insight';
@@ -1579,7 +1579,7 @@ export interface components {
     };
     LineageNode: {
       id: string;
-      /** @description The item's pipeline */
+      /** @description The item's pipeline, another one for an item reached through an imported stream. */
       pipeline: string;
       runId: string;
       stream: string;
@@ -1695,7 +1695,7 @@ export interface components {
       }[];
       /** @description Let through breaking an importer's contract. */
       force?: boolean;
-      /** @description Why */
+      /** @description Why, kept with each revision. */
       message?: string;
     };
     ApplyResponse: {
@@ -1747,18 +1747,18 @@ export interface components {
     ProposalRequest: {
       pipeline: string;
       kind: components['schemas']['ProposalKind'];
-      /** @description A unified diff of the package */
+      /** @description A unified diff of the package, as git diff writes it. */
       patch: string;
       rationale?: string;
       /** @description The ids of the insights it answers. */
       insights?: string[];
-      /** @description Names the idea; derived from the pipeline */
+      /** @description Names the idea; derived from the pipeline, kind, insights and paths when empty. */
       fingerprint?: string;
     };
     ProposalDecision: {
-      /** @description Accepting */
+      /** @description Accepting, the hash of the patch the decider saw. */
       patchSha256?: string;
-      /** @description Rejecting */
+      /** @description Rejecting, why; required. */
       reason?: string;
     };
     Proposal: {
@@ -1870,7 +1870,7 @@ export interface components {
       newEvals?: components['schemas']['EvalReport'][];
       backtest?: {
         passed: boolean;
-        /** @description Why the backtest did not run (check failed */
+        /** @description Why the backtest did not run (check failed, or the backtest was refused); it did not pass. */
         skipped?: string;
         /** @description The backtest's report, shaped as the BacktestReport schema. */
         report?: unknown;
@@ -1879,7 +1879,7 @@ export interface components {
     EvalReport: {
       step: string;
       action: string;
-      /** @description The step's action after the patch */
+      /** @description The step's action after the patch, when it changes. */
       after?: string;
       passed: boolean;
       error?: string;
@@ -1912,7 +1912,7 @@ export interface components {
       pipeline?: string;
       /** @enum {string} */
       state: 'erasing' | 'sweeping' | 'done';
-      /** @description The items fenced */
+      /** @description The items fenced, descendants and copies included. */
       items: number;
       erased: number;
       pipelines: string[];
@@ -1932,7 +1932,7 @@ export interface components {
     EvidenceImportRequest: {
       /**
        * Format: byte
-       * @description The bundle
+       * @description The bundle, base64.
        */
       bundle: string;
     };
@@ -1946,7 +1946,7 @@ export interface components {
       expiresAt: string;
       /** @description The package hash of the revision the bundle was exported on. */
       productionRevision: string;
-      /** @description The package hash of this deployment's active revision */
+      /** @description The package hash of this deployment's active revision, empty when the pipeline is not applied. */
       localRevision: string;
       /** @description The two revisions differ. */
       diverged: boolean;
@@ -1964,7 +1964,7 @@ export interface components {
       bundles?: string[];
       changedSteps: string[];
       sampled: number;
-      /** @description The sample by outcome (done */
+      /** @description The sample by outcome (done, filtered, dead, approved, rejected, edited). */
       strata: {
         [key: string]: number;
       };
@@ -1983,7 +1983,7 @@ export interface components {
         sampled: number;
       }[];
       warnings?: string[];
-      /** @description What both replays cost */
+      /** @description What both replays cost, charged to improve.budget.dayUsd. */
       costUsd: number;
       /** Format: date-time */
       startedAt: string;
@@ -1993,25 +1993,25 @@ export interface components {
     BacktestMetrics: {
       /** @description Deliveries with a historical counterpart (the same step and input item). */
       compared: number;
-      /** @description Those that ended alike */
+      /** @description Those that ended alike, the same state and outputs. */
       agreed: number;
-      /** @description agreed / compared */
+      /** @description agreed / compared, 0 when none. */
       agreement: number;
       /** @description The compared deliveries no decided review lies below. */
       unreviewedCompared: number;
       unreviewedAgreed: number;
-      /** @description unreviewedAgreed / unreviewedCompared */
+      /** @description unreviewedAgreed / unreviewedCompared, 0 when none. */
       unreviewedAgreement: number;
       /** @description The compared deliveries whose outputs lead to a decided review. */
       reviewedCompared: number;
       reviewedAgreed: number;
-      /** @description reviewedAgreed / reviewedCompared */
+      /** @description reviewedAgreed / reviewedCompared, 0 when none. */
       reviewedAgreement: number;
       /** @description Reviewed deliveries that ended unlike history but as the reviewers corrected them: an edit or rejection below, and every review below agrees. */
       towardReviewers: number;
       /** @description towardReviewers / reviewedCompared: how far the reviewed agreement may fall beyond the tolerance. */
       towardReviewersShare: number;
-      /** @description Deliveries without a historical counterpart */
+      /** @description Deliveries without a historical counterpart, items the patch admits. */
       newlyReached: number;
       /** @description Historical deliveries on the sampled lineages the replay never made. */
       noLongerReached: number;
@@ -2024,7 +2024,7 @@ export interface components {
       approved: number;
       /** @description The approved items the replay no longer brings to their review. */
       approvalsDropped: number;
-      /** @description Deliveries an action or builtin ran */
+      /** @description Deliveries an action or builtin ran, not stubbed. */
       ran: number;
       failed: number;
       failureRate: number;
@@ -2037,7 +2037,7 @@ export interface components {
       step?: string;
       /** @description An imported stream of the pipeline to back-fill; run does not apply. */
       stream?: string;
-      /** @description Only the items published within this duration (7d */
+      /** @description Only the items published within this duration (7d, 12h). */
       since?: string;
       /** @description Only this run's items. */
       run?: string;
@@ -2138,7 +2138,7 @@ export interface components {
       pipeline: string;
       id: string;
       kind: string;
-      /** @description The step it concerns */
+      /** @description The step it concerns, or pipeline. */
       scope: string;
       /** @enum {string} */
       severity: 'info' | 'warning' | 'error';
@@ -2159,7 +2159,7 @@ export interface components {
     DistillTraining: {
       pipeline: string;
       step: string;
-      /** @description The step's agent action */
+      /** @description The step's agent action, kept as the distilled action's fallback. */
       agent: string;
       /** @enum {string} */
       source: 'local' | 'evidence';
@@ -2170,7 +2170,7 @@ export interface components {
       holdoutFrom: string;
       /** @description Every pair of the step. */
       pairs: number;
-      /** @description The pairs of the holdout */
+      /** @description The pairs of the holdout, never served. */
       holdout: number;
       training: {
         key: string;
@@ -2266,7 +2266,7 @@ export interface components {
       since?: string;
       /** @description The active engine's leadership epoch. */
       epoch?: number;
-      /** @description Where the active engine serves its API */
+      /** @description Where the active engine serves its API, when it serves one. */
       address?: string;
     };
     Node: {
@@ -2577,7 +2577,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Paused */
+      /** @description Paused, or disabled (or disabled already). */
       204: {
         headers: {
           [name: string]: unknown;
@@ -3284,7 +3284,7 @@ export interface operations {
     responses: {
       200: components['responses']['Artifact'];
       206: components['responses']['ArtifactRange'];
-      /** @description Not modified */
+      /** @description Not modified, the client's copy (If-None-Match on the ETag) is current. */
       304: {
         headers: {
           [name: string]: unknown;
@@ -3337,7 +3337,7 @@ export interface operations {
     responses: {
       200: components['responses']['Artifact'];
       206: components['responses']['ArtifactRange'];
-      /** @description Not modified */
+      /** @description Not modified, the client's copy (If-None-Match on the ETag) is current. */
       304: {
         headers: {
           [name: string]: unknown;

@@ -513,6 +513,27 @@ func TestOpenAPIServed(t *testing.T) {
 	}
 }
 
+// No key of the document is without a value: an unquoted comma in a description ends it, and leaves its rest as such a
+// key.
+func TestOpenAPIDescriptionsWhole(t *testing.T) {
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch v := v.(type) {
+		case nil:
+			t.Errorf("%s has no value: quote the description before it", path)
+		case map[string]any:
+			for k, x := range v {
+				walk(path+"/"+k, x)
+			}
+		case []any:
+			for _, x := range v {
+				walk(path, x)
+			}
+		}
+	}
+	walk("", theContract().doc)
+}
+
 // Every path the API serves is in the document, with the methods it answers, and the document has no operation the
 // API does not serve.
 func TestRoutesDocumented(t *testing.T) {
