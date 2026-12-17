@@ -103,8 +103,8 @@ func TestUnitsAreNamed(t *testing.T) {
 	}
 	// spec section 5.11, with Disable, Rollback, the node, trigger token, retention, purge, audit, evidence and
 	// proposal units
-	if len(Units) != 47 {
-		t.Fatalf("%d units, want 47", len(Units))
+	if len(Units) != 48 {
+		t.Fatalf("%d units, want 48", len(Units))
 	}
 }
 

@@ -18,17 +18,18 @@ import (
 // unit changing the active revision applies (staleProposals), and when an accepted proposal overlaps it.
 
 const proposalColumns = `id, pipeline, kind, base_revision, patch, patch_sha256, paths, steps, rationale, insights,
-	fingerprint, state, report, created_by, decided_by, reason, rejected_severity, created_at, updated_at, decided_at`
+	fingerprint, state, report, created_by, decided_by, reason, rejected_severity, created_at, updated_at, decided_at,
+	outcome`
 
 func scanProposal(row interface{ Scan(...any) error }) (store.Proposal, error) {
 	var (
-		p                         store.Proposal
-		paths, steps, ins, report string
-		created, updated, decided TimeCol
+		p                                  store.Proposal
+		paths, steps, ins, report, outcome string
+		created, updated, decided          TimeCol
 	)
 	if err := row.Scan(&p.ID, &p.Pipeline, &p.Kind, &p.BaseRevision, &p.Patch, &p.PatchSHA256, &paths, &steps,
 		&p.Rationale, &ins, &p.Fingerprint, &p.State, &report, &p.CreatedBy, &p.DecidedBy, &p.Reason,
-		&p.RejectedSeverity, &created, &updated, &decided); err != nil {
+		&p.RejectedSeverity, &created, &updated, &decided, &outcome); err != nil {
 		return p, err
 	}
 	for _, l := range []struct {
@@ -38,6 +39,9 @@ func scanProposal(row interface{ Scan(...any) error }) (store.Proposal, error) {
 		if err := json.Unmarshal([]byte(l.src), l.dst); err != nil {
 			return p, fmt.Errorf("proposal %s: %w", p.ID, err)
 		}
+	}
+	if err := json.Unmarshal([]byte(outcome), &p.Outcome); err != nil {
+		return p, fmt.Errorf("proposal %s: outcome: %w", p.ID, err)
 	}
 	p.Report = json.RawMessage(report)
 	p.CreatedAt, p.UpdatedAt, p.DecidedAt = created.Time, updated.Time, decided.Time
@@ -118,7 +122,7 @@ func (s *Store) CreateProposal(ctx context.Context, np store.NewProposal) (store
 			return err
 		}
 		n, err := w.affected(`INSERT INTO proposals (`+proposalColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			'null', ?, '', '', '', ?, ?, NULL) ON CONFLICT (id) DO NOTHING`, np.ID, np.Pipeline, np.Kind,
+			'null', ?, '', '', '', ?, ?, NULL, 'null') ON CONFLICT (id) DO NOTHING`, np.ID, np.Pipeline, np.Kind,
 			np.BaseRevision, np.Patch, np.PatchSHA256, jsonList(np.Paths), jsonList(np.Steps), np.Rationale,
 			jsonList(np.Insights), np.Fingerprint, store.ProposalDrafting, np.CreatedBy, w.ts(), w.ts())
 		if err != nil {
@@ -479,6 +483,32 @@ func (s *Store) RecordPublished(ctx context.Context, id, publisher, where string
 	})
 	if err != nil {
 		return fmt.Errorf("record published: %w", err)
+	}
+	return nil
+}
+
+// RecordOutcome records an applied proposal's measured effect, once: see store.Store.
+func (s *Store) RecordOutcome(ctx context.Context, id string, o store.Outcome) error {
+	data, err := json.Marshal(o)
+	if err != nil {
+		return fmt.Errorf("record outcome of %s: %w", id, err)
+	}
+	err = s.submit(ctx, unitRecordOutcome, func(w *wtx) error {
+		p, err := w.proposal(id)
+		switch {
+		case err != nil:
+			return err
+		case p.State != store.ProposalAccepted:
+			return fmt.Errorf("proposal %s is %s: only an accepted one has an outcome: %w", id, p.State,
+				store.ErrConflict)
+		case p.Outcome != nil:
+			return fmt.Errorf("proposal %s is measured already: %w", id, store.ErrConflict)
+		}
+		_, err = w.exec(`UPDATE proposals SET outcome = ? WHERE id = ?`, string(data), id)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("record outcome: %w", err)
 	}
 	return nil
 }

@@ -422,9 +422,8 @@ versioning or replication; a local artifact directory is the engines' volume (Co
 
 ## Upgrades
 
-Before the first public release the store's schema changes freely between versions, with no migration (no
-compatibility shims before launch): take a dump, then start the new version on a fresh database when the release
-notes say so. From then on:
+An engine migrates the store's schema when it opens it, from any version since v0.1.0. An engine of an older version
+refuses a migrated database, so keep the dump until you are sure of the upgrade:
 
 1. Dump the database.
 2. Upgrade the standby first (`MILLSTREAM_IMAGE` in `.env` and `docker compose up -d engine-standby`, or the binary

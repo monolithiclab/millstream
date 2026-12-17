@@ -20,8 +20,7 @@ type Migrator interface {
 
 // Migrate applies every migration of migrations (migrations/NNN_name.sql, in the database's own DDL) newer than
 // the version schema_version records, each in its own transaction with its version. A database recording a
-// version newer than any migration was made by another build, or by an older schema since replaced: it is refused
-// rather than written to (before the first release the schema changes without migrations, spec section 9.1).
+// version newer than any migration was made by another build: it is refused rather than written to (spec section 9.1).
 func Migrate(ctx context.Context, db Migrator, d Dialect, migrations fs.FS) error {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
 		return fmt.Errorf("migrate: %w", err)

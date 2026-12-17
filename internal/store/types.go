@@ -1343,7 +1343,71 @@ type Proposal struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	DecidedAt        time.Time
+	// Outcome is its measured effect once applied, nil until the insights projector measured it.
+	Outcome *Outcome
 }
+
+// Outcome is an applied proposal's realised effect beside its prediction (spec section 11.3), recorded once.
+type Outcome struct {
+	Verdict OutcomeVerdict `json:"verdict"`
+	// Reason says why the verdict is inconclusive, empty otherwise.
+	Reason OutcomeReason `json:"reason,omitempty"`
+	// Insight is the answered insight judged, Step its step and Figure its evidence figure measured; empty when no
+	// insight could judge the proposal.
+	Insight string `json:"insight,omitempty"`
+	Step    string `json:"step,omitempty"`
+	Figure  string `json:"figure,omitempty"`
+	// Before and After measure the runs before and after the application, Predicted is Figure's value after it
+	// according to the proposal's validation, nil without a usable prediction.
+	Before    OutcomeSide `json:"before"`
+	After     OutcomeSide `json:"after"`
+	Predicted *float64    `json:"predicted"`
+	// Revision is the pipeline's active revision when it was measured.
+	Revision   RevisionID `json:"revision"`
+	MeasuredAt time.Time  `json:"measuredAt"`
+}
+
+// OutcomeSide measures the runs on one side of an application; a nil figure has nothing to be measured over.
+type OutcomeSide struct {
+	Runs int `json:"runs"`
+	// Items is how many items Figure is measured over.
+	Items               int      `json:"items"`
+	Figure              *float64 `json:"figure"`
+	CostPerApprovedItem *float64 `json:"costPerApprovedItem"`
+	InterventionRate    *float64 `json:"interventionRate"`
+	// Coverage is the share of its step's items a distill proposal's code answered itself; nil before, and for the
+	// other kinds.
+	Coverage *float64 `json:"coverage"`
+}
+
+// OutcomeVerdict says whether an applied proposal did what it predicted.
+type OutcomeVerdict string
+
+// Outcome verdicts.
+const (
+	OutcomeMet          OutcomeVerdict = "met"
+	OutcomeMissed       OutcomeVerdict = "missed"
+	OutcomeInconclusive OutcomeVerdict = "inconclusive"
+)
+
+// OutcomeReason says why an outcome is inconclusive.
+type OutcomeReason string
+
+// Reasons of an inconclusive outcome, in the order they are checked.
+const (
+	// OutcomeRolledBack: the active revision no longer carries the proposal, before enough runs settled.
+	OutcomeRolledBack OutcomeReason = "rolledBack"
+	// OutcomeHistoryExpired: retention deleted events of the runs compared.
+	OutcomeHistoryExpired OutcomeReason = "historyExpired"
+	// OutcomeNoInsight: it answers no insight the deployment holds.
+	OutcomeNoInsight OutcomeReason = "noInsight"
+	// OutcomeNoFigure: no figure of its insights says whether it helped.
+	OutcomeNoFigure OutcomeReason = "noFigure"
+	// OutcomeTooFewItems: a side measures fewer than improve.measure.minItems items.
+	OutcomeTooFewItems OutcomeReason = "tooFewItems"
+	// OutcomeNothingToImprove: the figure was 0 already in the runs before.
+	OutcomeNothingToImprove OutcomeReason = "nothingToImprove"
+)
 
 // ProposalFilter selects proposals; empty fields match everything. Proposals come newest first.
 type ProposalFilter struct {

@@ -238,6 +238,9 @@ type Store interface {
 	// RecordPublished records that an accepted proposal went to its publish action: proposalPublished, with the
 	// action's name and where it put the proposal. A proposal that is not accepted is ErrConflict.
 	RecordPublished(ctx context.Context, id, publisher, where string) error
+	// RecordOutcome records an applied proposal's measured effect, once: a proposal that is not accepted, or that has
+	// an outcome already, is ErrConflict.
+	RecordOutcome(ctx context.Context, id string, o Outcome) error
 	// SetProposalToken replaces the hash (SHA-256, hex) of the proposals-only API token (spec section 11.3).
 	SetProposalToken(ctx context.Context, hash string) error
 	// DeleteArtifacts removes the artifact store entries named that no item or attempt references any more (their

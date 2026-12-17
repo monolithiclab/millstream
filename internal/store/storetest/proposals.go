@@ -3,6 +3,7 @@ package storetest
 import (
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -347,5 +348,35 @@ func TestProposalPublishing(t *testing.T, open Opener) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("events\n%q\nwant\n%q", got, want)
+	}
+}
+
+// TestProposalOutcome: an accepted proposal's measured effect is recorded once and read back; a proposal not accepted
+// has none (spec section 11.3).
+func TestProposalOutcome(t *testing.T, open Opener) {
+	e := newEnv(t, open, fixture)
+	p := e.createProposal(proposal("p1", hashOf(fixture), []string{"pipeline.yaml"}, nil))
+	if p.Outcome != nil {
+		t.Fatalf("a new proposal has an outcome: %+v", p.Outcome)
+	}
+	before, after, predicted := 0.5, 0.125, 0.1
+	want := store.Outcome{Verdict: store.OutcomeMet, Insight: "i1", Step: "gate", Figure: "editRate",
+		Before: store.OutcomeSide{Runs: 5, Items: 40, Figure: &before}, Predicted: &predicted,
+		After: store.OutcomeSide{Runs: 5, Items: 32, Figure: &after}, Revision: 2, MeasuredAt: t0}
+	wantErr(t, e.s.RecordOutcome(e.ctx, "p1", want), store.ErrConflict)
+	wantErr(t, e.s.RecordOutcome(e.ctx, "nope", want), store.ErrNotFound)
+	e.ready("p1")
+	if _, err := e.s.AcceptProposal(e.ctx, "p1", "sha-p1", "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.RecordOutcome(e.ctx, "p1", want); err != nil {
+		t.Fatal(err)
+	}
+	again := want
+	again.Verdict = store.OutcomeMissed
+	wantErr(t, e.s.RecordOutcome(e.ctx, "p1", again), store.ErrConflict)
+	got, err := e.s.Proposal(e.ctx, "p1")
+	if err != nil || !reflect.DeepEqual(got.Outcome, &want) {
+		t.Fatalf("outcome = %+v, %v; want %+v", got.Outcome, err, want)
 	}
 }
