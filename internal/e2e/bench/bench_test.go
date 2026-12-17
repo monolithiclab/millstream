@@ -52,6 +52,8 @@ const (
 	// backlogSeconds is the bound: a rate is sustained when the items in flight at the end are at most this many
 	// seconds of arrivals. A steady engine holds well under one.
 	backlogSeconds = 3
+	// drainTime is how long a level's backlog may take to finish before the next level gets a new deployment.
+	drainTime = 2 * time.Minute
 )
 
 // settings are the benchmark's knobs, from the environment.
@@ -117,8 +119,7 @@ func TestBench(t *testing.T) {
 		"| --- | --- | --- | --- | --- | --- | --- |\n", machine(), pipelines, steps, workMs, slots, s.hold)
 	for _, name := range s.stores {
 		t.Run(name, func(t *testing.T) {
-			d := start(t, root, name)
-			l := d.measure(s)
+			l := start(t, root, name).measure(s)
 			fmt.Fprintf(&report, "| %s | %.0f | %.0f | %s | %s | %s | %.0f MB |\n", name, l.rate, l.rate*steps, l.p50, l.p95,
 				l.p99, l.peakRSS)
 			if !l.sustained() {
@@ -139,7 +140,7 @@ func TestBench(t *testing.T) {
 func (d *deployment) measure(s settings) level {
 	if s.rate > 0 {
 		d.run(min(s.rate, 20), 10*time.Second) // processes started, caches warm
-		d.drain()
+		d = d.idle()
 		return d.logged("hold", s.rate, s.hold)
 	}
 	good, bad := 0.0, 0.0
@@ -149,7 +150,7 @@ func (d *deployment) measure(s settings) level {
 		} else {
 			bad = rate
 		}
-		d.drain()
+		d = d.idle()
 	}
 	if good == 0 {
 		d.t.Fatal("25 items/s is not sustained: nothing to measure on this machine")
@@ -161,7 +162,7 @@ func (d *deployment) measure(s settings) level {
 		} else {
 			bad = rate
 		}
-		d.drain()
+		d = d.idle()
 	}
 	// A minute's ceiling may not last: the store grows, and retention and the projections take their turn.
 	for {
@@ -169,7 +170,7 @@ func (d *deployment) measure(s settings) level {
 		if l.sustained() {
 			return l
 		}
-		d.drain()
+		d = d.idle()
 		good *= 0.9
 	}
 }
@@ -183,6 +184,7 @@ func (d *deployment) logged(what string, rate float64, dur time.Duration) level 
 // deployment is one serve process over a new store, its pipelines applied.
 type deployment struct {
 	t       *testing.T
+	root    string
 	name    string
 	url     string
 	pid     int
@@ -193,6 +195,8 @@ type deployment struct {
 	partial []byte
 	fed     int // since the start
 	done    int
+	stop    func() // ends the engine and its streams, once
+	ctx     context.Context
 }
 
 // start builds the binaries, applies the pipelines and serves them.
@@ -243,10 +247,12 @@ func start(t *testing.T, root, name string) *deployment {
 	if err := serve.Start(); err != nil {
 		t.Fatal(err)
 	}
-	d := &deployment{t: t, name: name, url: "http://" + addr, pid: serve.Process.Pid, exited: make(chan struct{}),
-		latency: f, client: &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 4 * pipelines}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	d := &deployment{t: t, root: root, name: name, ctx: ctx, url: "http://" + addr, pid: serve.Process.Pid,
+		exited: make(chan struct{}), latency: f, client: &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 4 * pipelines}}}
 	go func() { _ = serve.Wait(); close(d.exited) }()
-	t.Cleanup(func() {
+	d.stop = sync.OnceFunc(func() {
+		cancel()
 		_ = serve.Process.Signal(syscall.SIGTERM)
 		select {
 		case <-d.exited:
@@ -256,6 +262,7 @@ func start(t *testing.T, root, name string) *deployment {
 		}
 		_ = log.Close()
 	})
+	t.Cleanup(d.stop)
 	for i := range pipelines {
 		token := tokens[pipelineName(i)]
 		if token == "" {
@@ -326,9 +333,7 @@ func (d *deployment) waitServing() {
 
 // watch holds pipeline i's live stream open, as a page showing its graph does, until the test ends.
 func (d *deployment) watch(i int) {
-	ctx, cancel := context.WithCancel(context.Background())
-	d.t.Cleanup(cancel)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.url+"/api/v1/live/pipelines/"+pipelineName(i), http.NoBody)
+	req, err := http.NewRequestWithContext(d.ctx, http.MethodGet, d.url+"/api/v1/live/pipelines/"+pipelineName(i), http.NoBody)
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -433,15 +438,19 @@ func (d *deployment) readLatencies() []int {
 	return ms
 }
 
-// drain waits until every item fed is finished: a level starts on an idle engine.
-func (d *deployment) drain() {
-	deadline := time.Now().Add(10 * time.Minute)
+// idle returns a deployment with nothing in flight, for the next level: d once every item fed is finished, or a new one,
+// over a new store, when the last level left d more than it finishes in drainTime.
+func (d *deployment) idle() *deployment {
+	deadline := time.Now().Add(drainTime)
 	for d.readLatencies(); d.done < d.fed; d.readLatencies() {
 		if time.Now().After(deadline) {
-			d.t.Fatalf("%d items of %d never finished: read build/bench/%s.log", d.fed-d.done, d.fed, d.name)
+			d.t.Logf("%s: %d items still in flight after %s: starting again on a new store", d.name, d.fed-d.done, drainTime)
+			d.stop()
+			return start(d.t, d.root, d.name)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	return d
 }
 
 // sampleRSS records the engine process's peak resident memory, in MB, until the function it returns is called. The

@@ -21,7 +21,8 @@ The load is open-loop. Each pipeline's webhook opens one run a second holding th
 whatever the engine keeps up with, so an engine too slow for a rate shows as a growing backlog, not as a slower load.
 A rate is sustained when at most three seconds of arrivals are in flight at its end. The search doubles the rate, then
 halves the interval down to a tenth, one minute a try; the rate found is then held for `BENCH_DURATION`, and lowered
-by a tenth when it does not last.
+by a tenth when it does not last. A rate that leaves more than two minutes of backlog ends that deployment: the next one
+starts over on a new store.
 
 Latency runs from the feed's output to the end of the fifth step, 250 ms of which is the actions' own wait. The memory
 is the engine process's peak resident memory, sampled twice a second, without the actions' processes.
