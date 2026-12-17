@@ -27,7 +27,7 @@ func publishEngine(t *testing.T, opts ProposalOptions) (e *Engine, apply func(ma
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if e, err = New(Options{Store: st, PackageDir: testdir.New(t), Proposals: opts}); err != nil {
+	if e, err = New(Options{Store: st, PackageDir: testdir.Shared(t, "packages"), Proposals: opts}); err != nil {
 		t.Fatal(err)
 	}
 	apply = func(f map[string][]byte) {

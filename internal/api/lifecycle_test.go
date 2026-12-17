@@ -39,7 +39,7 @@ func TestLifecycleActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	eng, err := engine.New(engine.Options{Store: st, PackageDir: testdir.New(t)})
+	eng, err := engine.New(engine.Options{Store: st, PackageDir: testdir.Shared(t, "packages")})
 	if err != nil {
 		t.Fatal(err)
 	}

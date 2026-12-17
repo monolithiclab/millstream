@@ -130,7 +130,7 @@ func TestApplyPackagesChecksImports(t *testing.T) {
 	if _, _, err := v.e.ApplyPackages(v.ctx, []*pipeline.Package{deal, src}, ApplyOptions{}); err != nil {
 		t.Fatalf("applying a producer and its importer together: %v", err)
 	}
-	served, err := New(Options{Store: v.st, PackageDir: testdir.New(t), Env: v.e.opts.Env})
+	served, err := New(Options{Store: v.st, PackageDir: testdir.Shared(t, "packages"), Env: v.e.opts.Env})
 	if err != nil {
 		t.Fatal(err)
 	}

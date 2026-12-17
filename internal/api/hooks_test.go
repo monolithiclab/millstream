@@ -37,7 +37,7 @@ func TestWebhooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	eng, err := engine.New(engine.Options{Store: st, Now: clock.Now, PackageDir: testdir.New(t)})
+	eng, err := engine.New(engine.Options{Store: st, Now: clock.Now, PackageDir: testdir.Shared(t, "packages")})
 	if err != nil {
 		t.Fatal(err)
 	}

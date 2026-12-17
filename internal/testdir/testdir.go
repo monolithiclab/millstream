@@ -5,6 +5,7 @@ package testdir
 
 import (
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -34,4 +35,17 @@ func Remove() {
 	if root.dir != "" {
 		_ = os.RemoveAll(root.dir)
 	}
+}
+
+// Shared returns the path of a directory named name, the same for every test of the binary and not created yet:
+// what writes into it creates it. It is for the content-addressed stores a test only fills (a package directory
+// holds read-only dir/<hash> directories, which a second test finds in place), never for a test that reads back
+// what it wrote or lists the directory.
+func Shared(t testing.TB, name string) string {
+	t.Helper()
+	root.once.Do(func() { root.dir, root.err = os.MkdirTemp("", "millstream-test-") })
+	if root.err != nil {
+		t.Fatal(root.err)
+	}
+	return filepath.Join(root.dir, "shared-"+name)
 }

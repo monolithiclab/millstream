@@ -31,7 +31,7 @@ func TestProposals(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e, err := New(Options{Store: st, PackageDir: testdir.New(t), Proposals: ProposalOptions{Backtest: passing{}}})
+	e, err := New(Options{Store: st, PackageDir: testdir.Shared(t, "packages"), Proposals: ProposalOptions{Backtest: passing{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestProposalValidationLifetime(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	bt := &cancelling{}
-	e, err := New(Options{Store: st, PackageDir: testdir.New(t), Now: func() time.Time { return now },
+	e, err := New(Options{Store: st, PackageDir: testdir.Shared(t, "packages"), Now: func() time.Time { return now },
 		Proposals: ProposalOptions{Backtest: bt, ValidationTimeout: time.Hour}})
 	if err != nil {
 		t.Fatal(err)
