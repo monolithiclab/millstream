@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alecthomas/kong"
 	"github.com/monolithiclab/millstream/internal/node"
 	"github.com/monolithiclab/millstream/internal/nodeapi"
 	"github.com/monolithiclab/millstream/internal/nodewire"
@@ -45,7 +46,7 @@ type NodeCmd struct {
 	Slots        int               `default:"4" help:"Deliveries the node runs at once."`
 	CA           string            `name:"ca" type:"existingfile" placeholder:"FILE" help:"PEM bundle of the certificate authority the engine's certificate is checked against, besides the system's."`
 	DrainTimeout time.Duration     `name:"drain-timeout" default:"30s" help:"On drain or SIGTERM, how long in-flight deliveries may run before the node releases them."`
-	StateDir     string            `name:"state-dir" type:"path" default:".millstream/node" help:"The node's id, its package cache and its pid file."`
+	StateDir     string            `name:"state-dir" default:".millstream/node" help:"The node's id, its package cache and its pid file."`
 }
 
 // Files of the state directory.
@@ -87,6 +88,7 @@ func (c NodeCmd) Run(rt *Runtime) error {
 			return err
 		}
 	}
+	c.StateDir = stateDirPath(c.StateDir)
 	if err := os.MkdirAll(c.StateDir, 0o700); err != nil {
 		return err
 	}
@@ -291,13 +293,14 @@ func runningNode(dir string) (int, bool) {
 
 // NodesDrainCmd is "millstream nodes drain".
 type NodesDrainCmd struct {
-	StateDir string        `name:"state-dir" type:"path" default:".millstream/node" help:"The state directory of the node to drain."`
+	StateDir string        `name:"state-dir" default:".millstream/node" help:"The state directory of the node to drain."`
 	Wait     time.Duration `default:"2m" help:"How long to wait for the node to exit."`
 }
 
 // Run sends SIGTERM to the node running from the state directory and waits for it to exit: it stops pulling,
 // finishes its deliveries within its drain timeout, releases what remains and exits, for a rolling upgrade.
 func (c NodesDrainCmd) Run(rt *Runtime) error {
+	c.StateDir = stateDirPath(c.StateDir)
 	pid, ok := runningNode(c.StateDir)
 	if !ok {
 		return fmt.Errorf("nodes drain: no node runs from %s", c.StateDir)
@@ -320,3 +323,8 @@ func (c NodesDrainCmd) Run(rt *Runtime) error {
 	}
 	return fmt.Errorf("nodes drain: node %d still runs after %s", pid, c.Wait)
 }
+
+// stateDirPath expands a leading "~/" and makes the path absolute. The flag is not `type:"path"` because kong
+// resolves a path-typed flag's default on every parse with os.Getwd, a system call that cost a quarter of the CLI's
+// test time; TestNoPathDefaults keeps it that way.
+func stateDirPath(dir string) string { return kong.ExpandPath(dir) }

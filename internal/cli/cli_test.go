@@ -66,6 +66,22 @@ func Test_configureSeamAdjustsRuntime(t *testing.T) {
 
 // The parser skips kong's hooks (parser.parse): no type of the command tree may define one, or it would never run.
 // Kong's own --help flag, whose hook parse handles, is the exception.
+// A path-typed flag with a default makes kong call os.Getwd on every parse; commands resolve such paths in Run.
+func TestNoPathDefaults(t *testing.T) {
+	t.Parallel()
+	p, err := takeParser(&Runtime{Ctx: context.Background(), IO: IO{Out: io.Discard, Err: io.Discard}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.release()
+	_ = kong.Visit(p.k.Model, func(n kong.Visitable, next kong.Next) error {
+		if v, ok := n.(*kong.Value); ok && v.Tag != nil && v.Tag.Type == "path" && v.HasDefault {
+			t.Errorf("flag %s is type:\"path\" with a default: resolve it in Run", v.Name)
+		}
+		return next(nil)
+	})
+}
+
 func TestNoKongHooks(t *testing.T) {
 	t.Parallel()
 	p, err := takeParser(&Runtime{Ctx: context.Background(), IO: IO{Out: io.Discard, Err: io.Discard}})
