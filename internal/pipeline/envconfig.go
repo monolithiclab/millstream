@@ -171,7 +171,10 @@ func decode(n *yaml.Node, v reflect.Value, path string) error {
 		v.Set(p)
 	case reflect.Struct:
 		if n.Kind != yaml.MappingNode {
-			if v.Type() == reflect.TypeFor[SecretSource]() {
+			switch v.Type() {
+			case reflect.TypeFor[RegistryConfig](): // a registry's short form: its repository alone
+				return decode(n, v.FieldByName("Repository"), path)
+			case reflect.TypeFor[SecretSource]():
 				return errAt(n, path, "want { env: NAME } or { file: path }: a secret is never written in the "+
 					"environment file")
 			}

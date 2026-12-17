@@ -48,7 +48,10 @@ auth: { token: { env: MILLSTREAM_TOKEN }, user: ana }
 tls: { cert: tls/cert.pem, key: tls/key.pem }
 metrics: { public: true }
 node: { embedded: false, token: { file: node.token } }
-registries: { lab: ghcr.io/monolithiclab/millstream-actions/, local: "localhost:5000/actions" }
+registries:
+  lab: ghcr.io/monolithiclab/millstream-actions/
+  local: { repository: "localhost:5000/actions" }
+  signed: { repository: ghcr.io/org/actions, identity: '^https://github\.com/org/.*$', issuer: https://issuer.example }
 secrets:
   property-sourcing: { listingsToken: { env: LISTINGS_TOKEN }, apiKey: { file: key } }
   other: {}
@@ -83,8 +86,9 @@ engine: { lockCheck: 2s, keepalive: 3s }
 		Auth: AuthConfig{Token: &SecretSource{Env: "MILLSTREAM_TOKEN"}, User: "ana"},
 		TLS:  TLSConfig{Cert: "tls/cert.pem", Key: "tls/key.pem"}, Metrics: MetricsConfig{Public: true},
 		Node: NodeConfig{Token: &SecretSource{File: "node.token"}},
-		Registries: map[string]string{"lab": "ghcr.io/monolithiclab/millstream-actions/",
-			"local": "localhost:5000/actions"},
+		Registries: map[string]RegistryConfig{"lab": {Repository: "ghcr.io/monolithiclab/millstream-actions/"},
+			"local": {Repository: "localhost:5000/actions"}, "signed": {Repository: "ghcr.io/org/actions",
+				Identity: `^https://github\.com/org/.*$`, Issuer: "https://issuer.example"}},
 		Secrets: map[string]map[string]SecretSource{
 			"property-sourcing": {"listingsToken": {Env: "LISTINGS_TOKEN"}, "apiKey": {File: "key"}}, "other": {},
 		},
@@ -195,6 +199,15 @@ func TestParseEnvironmentErrors(t *testing.T) {
 		"digest":            {"registries: { lab: ghcr.io/x@sha256:1 }\n", "registries.lab: want a repository prefix"},
 		"empty prefix":      {"registries: { lab: \"\" }\n", "registries.lab: want a repository prefix"},
 		"stock namespace":   {"registries: { millstream: ghcr.io/x }\n", "registries.millstream: the namespace is reserved"},
+		"registry list":     {"registries: { lab: [ghcr.io/x] }\n", "registries.lab: must be a string"},
+		"registry key":      {"registries: { lab: { repository: ghcr.io/x, verify: true } }\n", "registries.lab.verify: unknown key"},
+		"no repository":     {"registries: { lab: { identity: ^a$, issuer: \"https://i\" } }\n", "registries.lab.repository: is required"},
+		"identity alone":    {"registries: { lab: { repository: ghcr.io/x, identity: ^a$ } }\n", "registries.lab: set both identity and issuer"},
+		"issuer alone":      {"registries: { lab: { repository: ghcr.io/x, issuer: \"https://i\" } }\n", "registries.lab: set both identity and issuer"},
+		"identity regexp":   {"registries: { lab: { repository: ghcr.io/x, identity: \"^($\", issuer: \"https://i\" } }\n", "registries.lab.identity: want a regular expression"},
+		"identity start":    {"registries: { lab: { repository: ghcr.io/x, identity: org/repo$, issuer: \"https://i\" } }\n", "registries.lab.identity: must start with ^ and end with $"},
+		"identity end":      {"registries: { lab: { repository: ghcr.io/x, identity: ^org/repo, issuer: \"https://i\" } }\n", "registries.lab.identity: must start with ^ and end with $"},
+		"issuer scheme":     {"registries: { lab: { repository: ghcr.io/x, identity: ^a$, issuer: \"http://i\" } }\n", "registries.lab.issuer: want an https URL"},
 		"registries scalar": {"registries: x\n", "registries: must be a mapping"},
 		"bad runtime":       {"runtime: { container: lxc }\n", "runtime.container: must be one of docker, podman"},
 		"runtime key":       {"runtime: { exec: true }\n", "runtime.exec: unknown key"},
@@ -254,7 +267,7 @@ func TestLayers(t *testing.T) {
 func TestVariableShapes(t *testing.T) {
 	t.Parallel()
 	env, _, err := load(t, "listen: 127.0.0.1:9000\nauth: { token: { file: tok } }\n", map[string]string{
-		"MILLSTREAM_REGISTRIES":         "{ lab: ghcr.io/x/actions }",
+		"MILLSTREAM_REGISTRIES":         "{ lab: ghcr.io/x/actions, s: { repository: r, identity: '^a$', issuer: 'https://i' } }",
 		"MILLSTREAM_AUTH_TOKEN":         strings.Repeat("t", MinTokenLength),
 		"MILLSTREAM_RETENTION_EVENTS":   "90d",
 		"MILLSTREAM_LISTEN":             "",
@@ -265,7 +278,8 @@ func TestVariableShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(env.Registries, map[string]string{"lab": "ghcr.io/x/actions"}) ||
+	if !reflect.DeepEqual(env.Registries, map[string]RegistryConfig{"lab": {Repository: "ghcr.io/x/actions"},
+		"s": {Repository: "r", Identity: "^a$", Issuer: "https://i"}}) ||
 		*env.Auth.Token != (SecretSource{Env: "MILLSTREAM_AUTH_TOKEN"}) ||
 		env.Retention.Events != Duration(90*24*time.Hour) || env.Listen != "127.0.0.1:9000" ||
 		env.Prices["m"] != (Price{InPerMtok: 1, OutPerMtok: 2}) || env.Lessons.MaxTokens != 300 ||

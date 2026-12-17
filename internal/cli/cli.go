@@ -15,6 +15,7 @@ import (
 
 	"github.com/alecthomas/kong"
 
+	"github.com/monolithiclab/millstream/internal/runtime/container"
 	"github.com/monolithiclab/millstream/internal/runtime/exec"
 	"github.com/monolithiclab/millstream/internal/stock"
 	"github.com/monolithiclab/millstream/internal/store"
@@ -61,6 +62,8 @@ type Runtime struct {
 	Direct bool
 	// Launchers, when set, replace the launchers the environment selects: tests run actions in-process with them.
 	Launchers map[string]exec.Launcher
+	// cosign is the verifier signatures returns, made on first use.
+	cosign *container.Cosign
 	// HTTPClient, when set, posts review notifications instead of a default client: tests point it at httptest.
 	HTTPClient *http.Client
 	// Store, when set, is the state database the commands use instead of opening --db, and leave open: tests run a

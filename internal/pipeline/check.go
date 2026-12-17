@@ -47,6 +47,8 @@ var builtinKeys = map[string][]string{
 type CheckOptions struct {
 	// LessonsMaxTokens is lessons.maxTokens; zero means DefaultLessonsMaxTokens.
 	LessonsMaxTokens int
+	// NoCosign says cosign is not on this machine's PATH: Check warns on every action whose signature needs it.
+	NoCosign bool
 	// Secrets resolves the package's secrets, the environment file's grant (Environment.SecretLookup); nil reads
 	// MILLSTREAM_SECRET_<NAME> through Check's env. Check needs a name mapped, not its value (ErrSecretUnset).
 	Secrets func(pipelineName string) SecretLookup
@@ -191,6 +193,7 @@ func (c *checker) checkStep(name string, actions ActionResolver) {
 			c.warnf(joinPath(at, "action"), "image %s (%s) is not pinned in %s: run millstream lock", a.Image,
 				a.ImageDigest, LockFile)
 		}
+		c.checkSignature(joinPath(at, "action"), a)
 		if a.Agent != nil {
 			c.checkAgent(joinPath(at, "action"), a)
 		}
@@ -243,6 +246,7 @@ func (c *checker) checkFallback(name string, s Step, a *Action, actions ActionRe
 		return nil
 	}
 	c.fallbacks[name] = fb
+	c.checkSignature(joinPath(at, "action"), fb)
 	if fb.Agent != nil {
 		c.checkAgent(joinPath(at, "action"), fb)
 	}
@@ -264,6 +268,14 @@ func (c *checker) checkFallback(name string, s Step, a *Action, actions ActionRe
 		}
 	}
 	return fb
+}
+
+// checkSignature warns on an action whose signature this machine cannot verify: its deliveries fail here.
+func (c *checker) checkSignature(at string, a *Action) {
+	if a.Signature != nil && c.opts.NoCosign {
+		c.warnf(at, "the signature of %s is verified before it runs, and cosign is not on the PATH: its deliveries "+
+			"fail on a node without it", a.Ref)
+	}
 }
 
 // checkAgent checks what an agent action needs from the pipeline: its API key secret declared, and a network to

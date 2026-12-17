@@ -85,7 +85,8 @@ func TestRealContainer(t *testing.T) {
 		t.Fatalf("Tags = %v, %v", tags, err)
 	}
 	r := pipeline.Resolver{Images: images}
-	r.Registry = pipeline.Registry{Prefixes: map[string]string{"test": strings.TrimSuffix(repo, "/fake")}, Resolver: r}
+	r.Registry = pipeline.Registry{Namespaces: map[string]pipeline.RegistryConfig{
+		"test": {Repository: strings.TrimSuffix(repo, "/fake")}}, Resolver: r}
 	pkg := &pipeline.Package{Files: map[string][]byte{}}
 	a, err := r.Resolve(pkg, "test/fake@1")
 	if err != nil {

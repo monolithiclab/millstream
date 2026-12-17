@@ -337,7 +337,7 @@ func (s *suite) start(ctx context.Context, session string) (*process, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create workdir: %w", err)
 	}
-	proc, err := exec.Launch(s.t.Launcher, s.t.Spec, workdir)
+	proc, err := exec.Launch(ctx, s.t.Launcher, s.t.Spec, workdir)
 	if err != nil {
 		_ = os.RemoveAll(workdir)
 		return nil, fmt.Errorf("start the action: %w", err)

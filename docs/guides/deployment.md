@@ -301,6 +301,33 @@ A second `millstream serve` on the same Postgres database, with the same configu
 - **Supply chain.** Base images are pinned by digest (`make lint-pins` checks every `FROM`), the release build runs
   `go mod verify`, each archive has an SBOM, and checksums and images are signed with cosign (spec section 15.5).
 
+- **Signed registry actions.** A registry namespace that names its signer runs only the images that identity signed
+  with cosign, keyless, whichever node runs them:
+
+  ```yaml
+  registries:
+    lab:
+      repository: ghcr.io/acme/actions
+      identity: '^https://github\.com/acme/actions/\.github/workflows/release\.yml@refs/tags/v[0-9.]+$'
+      issuer: https://token.actions.githubusercontent.com
+  ```
+
+  This accepts what the `release.yml` workflow of `acme/actions` signed from a version tag. `identity` is a regular
+  expression and must start with `^` and end with `$`; quote it, and escape its dots. The workflow needs the
+  `id-token: write` permission, the `sigstore/cosign-installer` action, and after pushing the image:
+
+  ```sh
+  cosign sign --yes ghcr.io/acme/actions/score@sha256:…
+  ```
+
+  Install `cosign` on every machine that runs these actions: the engine's host when its node is embedded, the remote
+  nodes, and wherever `millstream test pipeline` or `backtest` runs. It reads the registry with the credentials in
+  `$HOME/.docker/config.json` (or `DOCKER_CONFIG`) and caches Sigstore's trust root under `$HOME/.sigstore` (or
+  `TUF_ROOT`), which a service account must be able to write; it gets the proxy variables, but no `COSIGN_*` one. A
+  node without it, an image never pushed, or a signature by anyone else fails the delivery with class `signature`, and
+  so does a registry cosign cannot reach: replay the dead letters once it answers. An image is verified once in the life
+  of a process, so a changed policy takes effect when the engine restarts.
+
 ## Retention and purge
 
 Nothing expires unless told to (spec section 9.3). Set a stream's retention in its pipeline
@@ -430,6 +457,7 @@ refuses a migrated database, so keep the dump until you are sure of the upgrade:
    and `systemctl restart millstream` on its host), then the active engine: the standby takes over while it
    restarts.
 3. Upgrade the nodes; each drains on SIGTERM and rejoins. Until a node is upgraded, the stock actions
-   (`millstream/...`) it runs are its own binary's version, though deliveries record the engine's.
+   (`millstream/...`) it runs are its own binary's version, though deliveries record the engine's, and it is given no
+   registry action that must be signed: with no upgraded node, those steps are listed as unschedulable.
 
 Pin images by digest in `.env` (`ghcr.io/monolithiclab/millstream@sha256:…`), so an upgrade is a reviewed change.

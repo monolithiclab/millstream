@@ -89,6 +89,11 @@ func (e *Engine) assign(ctx context.Context, owner string, l store.Lease) (node.
 	if act.err != nil {
 		return node.Assignment{}, act.err
 	}
+	// Placement is by the step's current primary action: a fallback's, or an older revision's, is checked here.
+	if act.a.Signature != nil && !e.offers(owner, node.RuntimeSigned) {
+		return node.Assignment{}, dispatchErr(ClassUnsupported, true, "node %s does not verify signatures, and %s must "+
+			"carry one: upgrade the node", owner, ref)
+	}
 	if err := pipeline.BudgetMaxCost(rev.p.Budget, l.Step, act.a); err != nil { // check refuses it; never run it
 		return node.Assignment{}, dispatchErr(ClassConfig, false, "%w", err)
 	}
@@ -141,7 +146,8 @@ func (e *Engine) assign(ctx context.Context, owner string, l store.Lease) (node.
 	}
 	switch act.a.Kind {
 	case pipeline.KindContainer:
-		launch.Command, launch.Image, launch.Network = slices.Clone(act.a.Command), act.a.Pin, act.a.Network
+		launch.Command, launch.Network = slices.Clone(act.a.Command), act.a.Network
+		launch.Image, launch.Signature = act.a.Pin, act.a.Signature
 	case pipeline.KindAgent:
 		if launch.Lessons, err = e.lessons(rev, l.Step, step); err != nil {
 			return node.Assignment{}, err

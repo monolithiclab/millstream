@@ -315,7 +315,7 @@ func ProcessSpec(opts Options, config, vars map[string]any) exec.Spec {
 		Command: slices.Clone(a.Command), Lifecycle: a.Lifecycle, Config: config, Vars: vars,
 	}
 	if a.Kind == pipeline.KindContainer {
-		spec.Image, spec.Network = a.Pin, a.Network
+		spec.Image, spec.Signature, spec.Network = a.Pin, a.Signature, a.Network
 		return spec
 	}
 	spec.Dir = a.DirOn(opts.Package.Dir)

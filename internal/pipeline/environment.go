@@ -41,7 +41,7 @@ type Environment struct {
 	TLS        TLSConfig                          `yaml:"tls" env:"TLS"`
 	Metrics    MetricsConfig                      `yaml:"metrics" env:"METRICS"`
 	Node       NodeConfig                         `yaml:"node" env:"NODE"`
-	Registries map[string]string                  `yaml:"registries" env:"REGISTRIES" example:"{ lab: ghcr.io/monolithiclab/millstream-actions }" doc:"registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions }"`
+	Registries map[string]RegistryConfig          `yaml:"registries" env:"REGISTRIES" example:"{ lab: ghcr.io/monolithiclab/millstream-actions }" doc:"registry namespace to OCI repository prefix, such as { lab: ghcr.io/monolithiclab/millstream-actions }, or to { repository: <prefix>, identity: <regexp>, issuer: <url> } to run only actions cosign verifies were signed by that identity (spec section 15.5)"`
 	Secrets    map[string]map[string]SecretSource `yaml:"secrets" env:"SECRETS" example:"{ my-pipeline: { apiKey: { env: MY_API_KEY } } }" doc:"per pipeline, each secret's source ({ env } or { file }); unset: secrets read MILLSTREAM_SECRET_<NAME>"`
 	Retention  Retention                          `yaml:"retention" env:"RETENTION"`
 	Lessons    LessonsConfig                      `yaml:"lessons" env:"LESSONS"`
@@ -329,12 +329,11 @@ func (e *Environment) Validate() error {
 	check(e.Auth.User != "", "auth.user", "must not be empty")
 	check((e.TLS.Cert == "") == (e.TLS.Key == ""), "tls", "set both cert and key, or neither")
 	source("node.token", e.Node.Token)
-	for ns, prefix := range e.Registries {
+	for ns, reg := range e.Registries {
 		check(namespace.MatchString(ns), "registries."+ns, "a namespace is lowercase letters, digits and dashes")
 		check(ns != StockNamespace, "registries."+ns, "the namespace is reserved for the stock actions built into "+
 			"the binary")
-		check(prefix != "" && !strings.Contains(prefix, "://") && !strings.ContainsAny(prefix, "@ \t"),
-			"registries."+ns, "want a repository prefix such as ghcr.io/org/actions, without a scheme or digest")
+		reg.validate("registries."+ns, check)
 	}
 	for p, sources := range e.Secrets {
 		for name, s := range sources {
@@ -387,6 +386,29 @@ func (c StoreConfig) validate(check func(ok bool, key, format string, args ...an
 	_, hasPassword := u.User.Password()
 	check(!hasPassword && !u.Query().Has("password"), "store.dsn",
 		"a password in the DSN is refused: set PGPASSWORD (or use ~/.pgpass) instead")
+}
+
+// validate checks the registry at key: its repository prefix and, when it names who signs its actions, both the
+// identity and the issuer. The identity must be anchored: cosign looks for a match anywhere in the certificate's
+// identity, so one that is not accepts signers it was not meant to.
+func (r RegistryConfig) validate(key string, check func(ok bool, key, format string, args ...any)) {
+	check(r.Repository != "" && !strings.Contains(r.Repository, "://") && !strings.ContainsAny(r.Repository, "@ \t"),
+		key, "want a repository prefix such as ghcr.io/org/actions, without a scheme or digest")
+	if r.Identity == "" && r.Issuer == "" {
+		return
+	}
+	check(r.Identity != "" && r.Issuer != "", key, "set both identity and issuer, or neither")
+	if r.Identity != "" {
+		_, err := regexp.Compile(r.Identity)
+		check(err == nil, key+".identity", "want a regular expression: %v", err)
+		check(strings.HasPrefix(r.Identity, "^") && strings.HasSuffix(r.Identity, "$"), key+".identity",
+			"must start with ^ and end with $: without them org/repo also accepts evil/org/repo-fork")
+	}
+	if r.Issuer != "" {
+		u, err := url.Parse(r.Issuer)
+		check(err == nil && u.Scheme == "https" && u.Host != "", key+".issuer",
+			"want an https URL such as https://token.actions.githubusercontent.com")
+	}
 }
 
 // envName is an environment variable's name.
@@ -519,6 +541,24 @@ type SecretLookup func(name string) (string, error)
 // EnvSecrets resolves secrets from MILLSTREAM_SECRET_<NAME> through env: the lookup without an environment file.
 func EnvSecrets(env func(string) (string, bool)) func(pipelineName string) SecretLookup {
 	return (*Environment)(nil).SecretLookupFor(env)
+}
+
+// RegistryConfig is a registry namespace: the OCI repository prefix of its actions and, when their signatures are
+// verified, who signs them. The file may write the prefix alone, as a string.
+type RegistryConfig struct {
+	Repository string `yaml:"repository" required:"true"`
+	// Identity is the regular expression the signing certificate's whole identity matches, and Issuer the OIDC
+	// issuer that vouched for it: both set, or neither (no verification).
+	Identity string `yaml:"identity"`
+	Issuer   string `yaml:"issuer"`
+}
+
+// signature is the signature the registry's actions must carry; nil when it names no signer.
+func (r RegistryConfig) signature() *Signature {
+	if r.Identity == "" && r.Issuer == "" {
+		return nil
+	}
+	return &Signature{Identity: r.Identity, Issuer: r.Issuer}
 }
 
 // SecretSource is where a secret's value is read from: an environment variable ({ env: NAME }) or a file

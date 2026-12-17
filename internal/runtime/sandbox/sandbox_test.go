@@ -66,7 +66,7 @@ func TestLaunchers(t *testing.T) {
 	}
 	probe := exec.Spec{Action: "probe", Dir: filepath.Join(pkg.Dir, "actions", "probe"), Command: []string{"probe", "--fast"},
 		Env: []string{"PATH=/usr/bin", "GH_TOKEN=secret"}}
-	cmd, err := ls[pipeline.KindExec].Command(probe, "/tmp/millstream-work-1")
+	cmd, err := ls[pipeline.KindExec].Command(t.Context(), probe, "/tmp/millstream-work-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestLaunchers(t *testing.T) {
 		t.Fatalf("a variable of the node reached the sandbox: %q %q", args, cmd.Env)
 	}
 	other := exec.Spec{Action: "other", Dir: filepath.Join(pkg.Dir, "actions", "other"), Command: []string{"/bin/echo"}}
-	if cmd, err := ls[pipeline.KindExec].Command(other, "/tmp/w"); err != nil || cmd.Path != "/bin/echo" {
+	if cmd, err := ls[pipeline.KindExec].Command(t.Context(), other, "/tmp/w"); err != nil || cmd.Path != "/bin/echo" {
 		t.Fatalf("another action: %v, %v", cmd, err)
 	}
 	if _, _, err := s.Launchers(t.Context(), pkg, []string{"actions/other"}, base); !errors.Is(err, ErrUnsupported) {
@@ -130,7 +130,7 @@ func TestRouterStarts(t *testing.T) {
 		started = true
 		return 0
 	}}, built: map[string]string{"/pkg/actions/probe": "/b/action"}}
-	proc, err := r.Start(exec.Spec{Action: "other", Dir: "/pkg/actions/other"}, "/tmp/w")
+	proc, err := r.Start(t.Context(), exec.Spec{Action: "other", Dir: "/pkg/actions/other"}, "/tmp/w")
 	if err != nil {
 		t.Fatal(err)
 	}

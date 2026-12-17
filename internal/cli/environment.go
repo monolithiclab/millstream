@@ -39,7 +39,7 @@ func resolver(rt *Runtime, env *pipeline.Environment, ignoreLock bool) pipeline.
 	if crt, ok := container.Find(env.Runtime.Container, rt.Env); ok {
 		r.Images = container.Images{Runtime: crt}
 	}
-	r.Registry = pipeline.Registry{Prefixes: env.Registries, Resolver: r}
+	r.Registry = pipeline.Registry{Namespaces: env.Registries, Resolver: r}
 	return r
 }
 
@@ -51,9 +51,17 @@ func launchers(rt *Runtime, env *pipeline.Environment) map[string]exec.Launcher 
 	}
 	l := map[string]exec.Launcher{pipeline.KindExec: exec.ExecLauncher{}}
 	if crt, ok := container.Find(env.Runtime.Container, rt.Env); ok {
-		l[pipeline.KindContainer] = container.Launcher{Runtime: crt}
+		l[pipeline.KindContainer] = container.Launcher{Runtime: crt, Cosign: rt.signatures()}
 	}
 	return l
+}
+
+// signatures is the process's one verifier of registry actions' signatures, which remembers what it verified.
+func (rt *Runtime) signatures() *container.Cosign {
+	if rt.cosign == nil {
+		rt.cosign = container.NewCosign(rt.Env)
+	}
+	return rt.cosign
 }
 
 // candidateSandbox is the container sandbox proposed exec code runs in (spec section 15.3), nil without a container
@@ -84,7 +92,8 @@ func agents(rt *Runtime, env *pipeline.Environment) engine.Agents {
 
 // checkOptions are the environment file's settings check applies.
 func checkOptions(rt *Runtime, env *pipeline.Environment) pipeline.CheckOptions {
-	return pipeline.CheckOptions{LessonsMaxTokens: env.Lessons.MaxTokens, Secrets: secrets(rt, env)}
+	_, cosign := container.FindCosign(rt.Env)
+	return pipeline.CheckOptions{LessonsMaxTokens: env.Lessons.MaxTokens, Secrets: secrets(rt, env), NoCosign: !cosign}
 }
 
 // secrets resolves each pipeline's secrets as the environment file maps them (spec section 4.5).

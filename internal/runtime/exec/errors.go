@@ -18,6 +18,9 @@ const (
 	// ClassArtifact: the delivery's artifacts could not be moved between its working directory and the artifact
 	// store. The process is kept.
 	ClassArtifact = "artifact"
+	// ClassSignature: the action's image is not verified as signed by the identity its registry names (spec section
+	// 15.5), permanent unless the verification timed out. No process was started.
+	ClassSignature = "signature"
 )
 
 // RuntimeError is a delivery that failed in the runtime rather than in the action. Usually the process is gone

@@ -14,6 +14,17 @@ import (
 	"github.com/monolithiclab/millstream/internal/testdir"
 )
 
+// TestProcessSpecContainer: a container action runs from its pinned image, with the signature it must carry.
+func TestProcessSpecContainer(t *testing.T) {
+	t.Parallel()
+	a := &pipeline.Action{Kind: pipeline.KindContainer, Pin: "r/x@sha256:d", Network: true,
+		Signature: &pipeline.Signature{Identity: "^me$", Issuer: "https://i"}}
+	if s := ProcessSpec(Options{Action: a, Package: &pipeline.Package{}}, nil, nil); s.Image != a.Pin ||
+		s.Signature != a.Signature || !s.Network || s.Env != nil {
+		t.Fatalf("spec %+v", s)
+	}
+}
+
 // TestLoad: a case takes its name from its file, its values become JSON values, and every malformed case is
 // refused with its file named.
 func TestLoad(t *testing.T) {

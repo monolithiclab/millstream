@@ -97,8 +97,8 @@ func (l *Lock) entry(ref string) (LockEntry, bool) {
 // environment file, the range resolves to a version among the local image's tags (or the lock file's version), and
 // the manifest is read from the image's io.millstream.manifest label. Registry actions are container actions.
 type Registry struct {
-	// Prefixes maps a namespace to its OCI repository prefix (the environment file's registries).
-	Prefixes map[string]string
+	// Namespaces are the environment file's registries.
+	Namespaces map[string]RegistryConfig
 	// Resolver pins the image; its Images must be set.
 	Resolver Resolver
 }
@@ -110,7 +110,7 @@ func (g Registry) Resolve(pkg *Package, ref string) (*Action, error) {
 	}
 	nsName, rng, _ := strings.Cut(ref, "@")
 	ns, name, _ := strings.Cut(nsName, "/")
-	prefix, ok := g.Prefixes[ns]
+	reg, ok := g.Namespaces[ns]
 	if !ok {
 		return nil, fmt.Errorf("registry action %s: namespace %s is not mapped: add registries.%s to the environment "+
 			"file", ref, ns, ns)
@@ -119,7 +119,7 @@ func (g Registry) Resolve(pkg *Package, ref string) (*Action, error) {
 	if err != nil {
 		return nil, fmt.Errorf("registry action %s: %w", ref, err)
 	}
-	repo := strings.TrimSuffix(prefix, "/") + "/" + name
+	repo := strings.TrimSuffix(reg.Repository, "/") + "/" + name
 	version, err := g.version(pkg, ref, repo, want)
 	if err != nil {
 		return nil, fmt.Errorf("registry action %s: %w", ref, err)
@@ -140,7 +140,7 @@ func (g Registry) Resolve(pkg *Package, ref string) (*Action, error) {
 	if a.Version != version {
 		return nil, fmt.Errorf("registry action %s: image %s declares version %q in its manifest", ref, image, a.Version)
 	}
-	a.Ref = ref
+	a.Ref, a.Signature = ref, reg.signature()
 	if err := g.Resolver.pin(pkg, a, image); err != nil {
 		return nil, fmt.Errorf("registry action %s: %w", ref, err)
 	}

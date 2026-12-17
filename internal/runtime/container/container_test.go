@@ -58,7 +58,7 @@ func TestArgs(t *testing.T) {
 			}
 		})
 	}
-	if _, err := (Launcher{}).Command(exec.Spec{Action: "x"}, "/w"); err == nil {
+	if _, err := (Launcher{}).Command(t.Context(), exec.Spec{Action: "x"}, "/w"); err == nil {
 		t.Fatal("Command without an image: no error")
 	}
 }
@@ -73,7 +73,7 @@ func TestArgsMountsAndSecrets(t *testing.T) {
 	spec := exec.Spec{Action: "lab/agent", Image: "agents:1",
 		Mounts: []exec.Mount{{Source: "/opt/ms", Target: "/millstream", ReadOnly: true}, {Source: "/rec:a", Target: "/rec:a"}},
 		Env:    []string{"HOME=/tmp", "MILLSTREAM_SECRET_API_KEY=sk-123456"}}
-	cmd, err := l.Command(spec, "/w")
+	cmd, err := l.Command(t.Context(), spec, "/w")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestArgsMountsAndSecrets(t *testing.T) {
 		t.Fatalf("args %q, env %q", args, cmd.Env)
 	}
 	spec.Mounts = append(spec.Mounts, exec.Mount{Source: "/a,b", Target: "/a"})
-	if _, err := l.Command(spec, "/w"); err == nil || !strings.Contains(err.Error(), "comma") {
+	if _, err := l.Command(t.Context(), spec, "/w"); err == nil || !strings.Contains(err.Error(), "comma") {
 		t.Fatalf("a mount path with a comma: %v", err)
 	}
 }

@@ -229,6 +229,7 @@ func TestRuntimesAndPlacement(t *testing.T) {
 		{&pipeline.Action{Builtin: true, Kind: pipeline.KindExec}, ""},
 		{&pipeline.Action{Kind: pipeline.KindExec}, "exec"},
 		{&pipeline.Action{Kind: pipeline.KindContainer}, "container"},
+		{&pipeline.Action{Kind: pipeline.KindContainer, Signature: &pipeline.Signature{}}, "container:signed"},
 		{&pipeline.Action{Kind: pipeline.KindAgent, Agent: &pipeline.AgentRuntime{Harness: pipeline.HarnessClaudeCode}},
 			"agent:claude-code"},
 		{&pipeline.Action{Kind: pipeline.KindAgent}, "agent"},
@@ -248,7 +249,8 @@ func TestRuntimesAndPlacement(t *testing.T) {
 		onPath func(string) bool
 		want   []string
 	}{
-		{"no agents", []string{"exec", "container"}, Agents{}, claudeOnPath, []string{"container", "exec"}},
+		{"no agents", []string{"exec", "container"}, Agents{}, claudeOnPath,
+			[]string{"container", "container:signed", "exec"}},
 		{"sandbox", []string{"exec"}, Agents{Sandbox: &AgentSandbox{}}, nothingOnPath,
 			[]string{"agent:api", "agent:claude-code", "exec"}},
 		{"unsandboxed with claude", []string{"exec"}, unsandboxed, claudeOnPath,

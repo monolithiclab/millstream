@@ -75,7 +75,7 @@ func containerPackage(lock string) *Package {
 
 func testResolver(ignoreLock bool) Resolver {
 	r := Resolver{Images: testImages, IgnoreLock: ignoreLock}
-	r.Registry = Registry{Prefixes: map[string]string{"lab": "ghcr.io/lab/actions"}, Resolver: r}
+	r.Registry = Registry{Namespaces: map[string]RegistryConfig{"lab": {Repository: "ghcr.io/lab/actions"}}, Resolver: r}
 	return r
 }
 
@@ -162,6 +162,35 @@ func TestResolveRegistry(t *testing.T) {
 	}
 }
 
+// TestRegistrySignature: an action of a namespace that names its signer carries it, and check warns when this machine
+// cannot verify it, as a step's action and as a fallback.
+func TestRegistrySignature(t *testing.T) {
+	t.Parallel()
+	r := Resolver{Images: testImages}
+	r.Registry = Registry{Resolver: r, Namespaces: map[string]RegistryConfig{
+		"lab": {Repository: "ghcr.io/lab/actions", Identity: "^me$", Issuer: "https://i"}}}
+	a, err := r.Resolve(containerPackage(""), "lab/score@1")
+	if err != nil || a.Signature == nil || *a.Signature != (Signature{Identity: "^me$", Issuer: "https://i"}) {
+		t.Fatalf("action %+v, %v", a, err)
+	}
+	if a, err := testResolver(false).Resolve(containerPackage(""), "lab/score@1"); err != nil || a.Signature != nil {
+		t.Fatalf("without a signer: %+v, %v", a, err)
+	}
+	pkg := checkPackage(t, checkHeader+"steps: { s: { action: ./actions/score, in: trigger.go, "+
+		"fallback: { action: lab/score@1 } }, r: { action: lab/score@1, in: trigger.go } }\n")
+	for _, noCosign := range []bool{false, true} {
+		warned := 0
+		for _, d := range Check(pkg, r, envOf(nil), CheckOptions{NoCosign: noCosign}) {
+			if d.Severity == SeverityWarning && strings.Contains(d.Message, "cosign is not on the PATH") {
+				warned++
+			}
+		}
+		if want := map[bool]int{true: 2}[noCosign]; warned != want {
+			t.Errorf("cosign missing %v: %d warnings, want %d", noCosign, warned, want)
+		}
+	}
+}
+
 func TestResolveRegistryErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, ref, lock, want string }{
@@ -194,7 +223,7 @@ func TestResolveRegistryErrors(t *testing.T) {
 		t.Fatalf("without a container runtime: %v", err)
 	}
 	broken := testResolver(false)
-	broken.Registry = Registry{Prefixes: map[string]string{"lab": "broken"}, Resolver: broken}
+	broken.Registry = Registry{Namespaces: map[string]RegistryConfig{"lab": {Repository: "broken"}}, Resolver: broken}
 	if _, err := broken.Resolve(containerPackage(""), "lab/x@1"); err == nil || !strings.Contains(err.Error(), "daemon down") {
 		t.Fatalf("tags failing: %v", err)
 	}

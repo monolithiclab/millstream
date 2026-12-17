@@ -2280,7 +2280,7 @@ export interface components {
       labels: {
         [key: string]: string;
       };
-      /** @description The runtimes it offers (spec section 5.10): exec, container, and agent:<harness> per harness. */
+      /** @description The runtimes it offers (spec section 5.10): exec, container (with container:signed when it verifies signatures), and agent:<harness> per harness. */
       runtimes: string[];
       /** @enum {string} */
       state: 'active' | 'draining' | 'revoked';

@@ -1,12 +1,15 @@
 package engine
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/monolithiclab/millstream/internal/artifacts"
+	"github.com/monolithiclab/millstream/internal/node"
+	"github.com/monolithiclab/millstream/internal/pipeline"
 	"github.com/monolithiclab/millstream/internal/store"
 
 	"github.com/monolithiclab/millstream/internal/testdir"
@@ -236,5 +239,61 @@ steps:
 	v.builtins()
 	if d := v.deliveries(id)[0]; d.State != store.DeliveryDone {
 		t.Fatalf("gate delivery = %+v", d)
+	}
+}
+
+// signedResolver resolves ./actions/signed to a container action that must carry a signature, the rest as usual.
+type signedResolver struct{}
+
+func (signedResolver) Resolve(pkg *pipeline.Package, ref string) (*pipeline.Action, error) {
+	if ref != "./actions/signed" {
+		return pipeline.Resolver{}.Resolve(pkg, ref)
+	}
+	return &pipeline.Action{Ref: ref, Name: "signed", Version: "1.0.0", Kind: pipeline.KindContainer,
+		Pin: "r/x@sha256:d", ImageDigest: "sha256:d",
+		Signature: &pipeline.Signature{Identity: "^me$", Issuer: "https://i"}}, nil
+}
+
+// TestSignedActionPlacement: an action that must carry a signature goes only to a node whose release verifies it, with
+// the engine's policy; an older node never gets one, not even from a revision its placement is not read from.
+func TestSignedActionPlacement(t *testing.T) {
+	v := newEnv(t, Options{Resolver: signedResolver{}})
+	v.apply(newPackage(t, manualPipeline("p", "  s: { action: ./actions/signed, in: trigger.adhoc, concurrency: 2 }\n")))
+	for id, runtimes := range map[string][]string{"old": {"container", "exec"},
+		"new": {"container", node.RuntimeSigned, "exec"}} {
+		if err := v.e.RegisterNode(v.ctx, NodeInfo{ID: id, Runtimes: runtimes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v.fire("p", "adhoc", "k1")
+	if as, err := v.e.Pull(v.ctx, "old", 4); err != nil || len(as) != 0 {
+		t.Fatalf("the older node leased %d, %v", len(as), err)
+	}
+	as, err := v.e.Pull(v.ctx, "new", 4)
+	if err != nil || len(as) != 1 {
+		t.Fatalf("the newer node leased %d, %v", len(as), err)
+	}
+	wire, err := json.Marshal(as[0].Launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var launch node.Launch
+	if err := json.Unmarshal(wire, &launch); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := launch.Spec(node.Host{}, nil)
+	if err != nil || spec.Image != "r/x@sha256:d" || spec.Signature == nil ||
+		*spec.Signature != (pipeline.Signature{Identity: "^me$", Issuer: "https://i"}) {
+		t.Fatalf("the node's process %+v, %v", spec, err)
+	}
+
+	id := v.fire("p", "adhoc", "k2")
+	v.apply(newPackage(t, manualPipeline("p", "  s: { action: ./actions/a, in: trigger.adhoc, concurrency: 2 }\n"), "a"))
+	if as, err := v.e.Pull(v.ctx, "old", 4); err != nil || len(as) != 0 {
+		t.Fatalf("the older node leased %d of the older revision, %v", len(as), err)
+	}
+	if d := v.deliveries(id)[0]; d.State != store.DeliveryPending || d.ErrorClass != ClassUnsupported ||
+		!strings.Contains(d.ErrorMessage, "upgrade the node") {
+		t.Fatalf("delivery %+v; want it waiting for a node that verifies signatures", d)
 	}
 }

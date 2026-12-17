@@ -505,3 +505,20 @@ delivery during the documented engines-first upgrade, and could dead-letter them
 
 **Cost if wrong.** A stock action's fix ships only with a new binary, and its version cannot be pinned apart from
 the engine's. A third-party action cannot join the `millstream/` namespace; it goes through a registry.
+
+### D38. The operator's cosign verifies registry actions, by the engine's policy (2026-12-17)
+
+**Decision.** A registry namespace may name the identity and the OIDC issuer that sign its actions. The container
+launcher, through which every runner passes, then has the machine's `cosign` verify the pinned digest before the
+container starts, and refuses the delivery for anything short of a success. The policy is the engine's and travels with
+the delivery. A node offers the runtime `container:signed` to say its release verifies it, and a step whose action must
+be signed is placed only there.
+
+**Evidence.** cosign as a library would bring Sigstore's whole dependency tree into a binary that has few; Docker and
+git are already host binaries. Checked on cosign 3.1.6: an identity expression matches anywhere in the certificate's
+identity, so ours is anchored; exit codes 10 and 12 name a missing and a mismatched signature, but an unreachable
+registry exits 1 as any other failure does, so no failure of cosign is retried. An older node ignores a field it does
+not know and would run the image unverified, which an unfilled placement prevents without a new protocol version.
+
+**Cost if wrong.** A registry outage at an image's first use dead-letters the deliveries, to be replayed by hand. Every
+host that runs signed actions needs cosign installed and kept current.

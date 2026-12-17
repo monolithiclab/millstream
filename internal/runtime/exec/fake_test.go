@@ -3,6 +3,7 @@
 package exec
 
 import (
+	"context"
 	"time"
 
 	"github.com/monolithiclab/millstream/internal/runtime/exec/exectest"
@@ -28,7 +29,7 @@ func fakeCommand() (string, error) { return "fakeaction", nil }
 func cleanupFake() {}
 
 // Start makes fakeLauncher a Starter in the default build, so the container kind runs the fake in-process too.
-func (f *fakeLauncher) Start(spec Spec, workdir string) (*Proc, error) {
+func (f *fakeLauncher) Start(ctx context.Context, spec Spec, workdir string) (*Proc, error) {
 	f.record("command " + spec.Image)
-	return FuncLauncher{F: exectest.Serve}.Start(spec, workdir)
+	return FuncLauncher{F: exectest.Serve}.Start(ctx, spec, workdir)
 }

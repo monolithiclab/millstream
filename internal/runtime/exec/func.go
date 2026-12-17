@@ -26,7 +26,7 @@ var (
 var errKilled = errors.New("killed")
 
 // Command implements Launcher: a FuncLauncher has none, the runtime uses Start.
-func (FuncLauncher) Command(spec Spec, _ string) (*osexec.Cmd, error) {
+func (FuncLauncher) Command(_ context.Context, spec Spec, _ string) (*osexec.Cmd, error) {
 	return nil, fmt.Errorf("action %s runs in-process: it has no command", spec.Action)
 }
 
@@ -34,7 +34,7 @@ func (FuncLauncher) Command(spec Spec, _ string) (*osexec.Cmd, error) {
 func (FuncLauncher) Kill(Spec, string) {}
 
 // Start implements Starter: F runs on its own goroutine, on in-memory pipes.
-func (l FuncLauncher) Start(spec Spec, workdir string) (*Proc, error) {
+func (l FuncLauncher) Start(_ context.Context, spec Spec, workdir string) (*Proc, error) {
 	env := append(slices.Clone(spec.Env), "MILLSTREAM_WORKDIR="+workdir)
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()

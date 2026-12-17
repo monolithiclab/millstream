@@ -46,14 +46,17 @@ type Launch struct {
 	// action (whose bin/<os>-<arch> program is the node's platform's) and an agent.
 	Ref string `json:"ref"`
 	// Command is a container action's command in its image; empty for the image's own, and for the other kinds.
-	Command   []string        `json:"command,omitempty"`
-	Lifecycle string          `json:"lifecycle,omitempty"`
-	Config    map[string]any  `json:"config"`
-	Vars      map[string]any  `json:"vars"`
-	Image     string          `json:"image,omitempty"`
-	Network   bool            `json:"network,omitempty"`
-	Lessons   json.RawMessage `json:"lessons,omitempty"`
-	Agent     *AgentLaunch    `json:"agent,omitempty"`
+	Command   []string       `json:"command,omitempty"`
+	Lifecycle string         `json:"lifecycle,omitempty"`
+	Config    map[string]any `json:"config"`
+	Vars      map[string]any `json:"vars"`
+	Image     string         `json:"image,omitempty"`
+	// Signature is the signature Image must carry, the engine's policy: the node verifies it, whatever its own
+	// environment file says.
+	Signature *pipeline.Signature `json:"signature,omitempty"`
+	Network   bool                `json:"network,omitempty"`
+	Lessons   json.RawMessage     `json:"lessons,omitempty"`
+	Agent     *AgentLaunch        `json:"agent,omitempty"`
 }
 
 // AgentLaunch is what the agent adapter of an agent step receives besides its action: the secret names it reads from
@@ -124,7 +127,7 @@ func (l Launch) Spec(h Host, secrets map[string]string) (exec.Spec, error) {
 	switch l.Kind {
 	case pipeline.KindContainer:
 		// A container gets no variable of the machine's environment: the host's PATH and HOME mean nothing in it.
-		spec.Image, spec.Network = l.Image, l.Network
+		spec.Image, spec.Signature, spec.Network = l.Image, l.Signature, l.Network
 		return spec, nil
 	case pipeline.KindAgent:
 		spec.Lessons = l.Lessons

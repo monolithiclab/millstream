@@ -72,7 +72,7 @@ func TestLauncherCommandAndKill(t *testing.T) {
 	rt, calls := fakeRuntime(t, nil, nil)
 	l := Launcher{Runtime: rt}
 	spec := exec.Spec{Action: "lab/fake", Kind: pipeline.KindContainer, Image: "sha256:abc"}
-	cmd, err := l.Command(spec, "/tmp/millstream-work-7")
+	cmd, err := l.Command(t.Context(), spec, "/tmp/millstream-work-7")
 	if err != nil {
 		t.Fatal(err)
 	}

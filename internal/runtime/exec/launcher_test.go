@@ -1,6 +1,7 @@
 package exec
 
 import (
+	"context"
 	"os"
 	osexec "os/exec"
 	"slices"
@@ -23,9 +24,9 @@ func (f *fakeLauncher) record(call string) {
 	f.mu.Unlock()
 }
 
-func (f *fakeLauncher) Command(spec Spec, workdir string) (*osexec.Cmd, error) {
+func (f *fakeLauncher) Command(ctx context.Context, spec Spec, workdir string) (*osexec.Cmd, error) {
 	f.record("command " + spec.Image)
-	return ExecLauncher{}.Command(Spec{Action: spec.Action, Command: []string{fakeBin}, Dir: spec.Dir}, workdir)
+	return ExecLauncher{}.Command(ctx, Spec{Action: spec.Action, Command: []string{fakeBin}, Dir: spec.Dir}, workdir)
 }
 
 func (f *fakeLauncher) Kill(spec Spec, _ string) { f.record("kill " + spec.Image) }
@@ -93,7 +94,7 @@ func TestStartWithoutLauncher(t *testing.T) {
 
 // The program name millstream runs the running binary, whatever PATH holds (spec section 6.2).
 func TestExecLauncherSelf(t *testing.T) {
-	cmd, err := ExecLauncher{}.Command(Spec{Action: "improve/validate", Command: []string{SelfCommand,
+	cmd, err := ExecLauncher{}.Command(t.Context(), Spec{Action: "improve/validate", Command: []string{SelfCommand,
 		"improve-action", "validate"}}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +109,7 @@ func TestExecLauncherSelf(t *testing.T) {
 func TestExecLauncherNoDir(t *testing.T) {
 	t.Parallel()
 	workdir := t.TempDir()
-	cmd, err := ExecLauncher{}.Command(Spec{Action: "millstream/sink-file", Command: []string{SelfCommand, "action",
+	cmd, err := ExecLauncher{}.Command(t.Context(), Spec{Action: "millstream/sink-file", Command: []string{SelfCommand, "action",
 		"sink-file"}}, workdir)
 	if err != nil {
 		t.Fatal(err)

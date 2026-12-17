@@ -51,7 +51,7 @@ A run follows the same path whether it is started by `millstream run` on a lapto
 | `internal/node` | The node: pulls deliveries, runs them on the process pool, heartbeats, reports results |
 | `internal/nodeapi`, `internal/nodewire` | The node protocol between remote nodes and the engine (`/node/v1`), and its wire format |
 | `internal/runtime/exec` | The action process runtime: child processes speaking the protocol, timeouts, process groups |
-| `internal/runtime/container` | Actions run as containers, and the image pinning `millstream lock` uses |
+| `internal/runtime/container` | Actions run as containers, the image pinning `millstream lock` uses, and the signatures of registry actions |
 | `internal/runtime/sandbox` | Where proposed, not yet accepted code runs: always a container, never the host |
 | `internal/stock` | The stock actions built into the binary (`millstream/<name>`), run as `millstream action <name>` |
 | `internal/protocol` | The action protocol's messages and framing |

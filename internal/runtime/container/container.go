@@ -64,16 +64,22 @@ type runner interface {
 // Find locates the runtime's CLI on the PATH that env resolves, with the CLI's environment taken from env. ok is
 // false when the CLI is not installed.
 func Find(name string, env func(string) (string, bool)) (Runtime, bool) {
-	rt := Runtime{Name: name, User: nodeUser()}
-	for _, k := range cliEnv {
-		if v, ok := env(k); ok {
-			rt.Env = append(rt.Env, k+"="+v)
-		}
-	}
+	rt := Runtime{Name: name, User: nodeUser(), Env: envOf(env, cliEnv)}
 	path, _ := env("PATH")
 	var ok bool
 	rt.Bin, ok = exec.LookPath(name, path)
 	return rt, ok
+}
+
+// envOf returns the variables keys of env that are set.
+func envOf(env func(string) (string, bool), keys []string) []string {
+	var out []string
+	for _, k := range keys {
+		if v, ok := env(k); ok {
+			out = append(out, k+"="+v)
+		}
+	}
+	return out
 }
 
 // nodeUser is uid:gid of the node, or empty where there are no such ids.
@@ -92,9 +98,12 @@ func (r Runtime) command(ctx context.Context, args ...string) *osexec.Cmd {
 }
 
 // run runs the CLI invocation cmd and waits for it.
-func (r Runtime) run(cmd *osexec.Cmd) error {
-	if r.cli != nil {
-		return r.cli.Run(cmd)
+func (r Runtime) run(cmd *osexec.Cmd) error { return run(r.cli, cmd) }
+
+// run runs cmd with cli, as a process when it is nil, and waits for it.
+func run(cli runner, cmd *osexec.Cmd) error {
+	if cli != nil {
+		return cli.Run(cmd)
 	}
 	return cmd.Run()
 }
@@ -115,19 +124,30 @@ func (r Runtime) output(args ...string) ([]byte, error) {
 // Launcher implements exec.Launcher for container actions.
 type Launcher struct {
 	Runtime Runtime
+	// Cosign verifies the images of the actions that must carry a signature; without it they are refused.
+	Cosign *Cosign
 }
 
 var _ exec.Launcher = Launcher{}
 
-// Command implements exec.Launcher: docker run -i with the action's image and command.
-func (l Launcher) Command(spec exec.Spec, workdir string) (*osexec.Cmd, error) {
+// Command implements exec.Launcher: docker run -i with the action's image and command, once the signature the action
+// must carry is verified. Every action container starts here, whatever runs it, so none skips the verification.
+func (l Launcher) Command(ctx context.Context, spec exec.Spec, workdir string) (*osexec.Cmd, error) {
 	if spec.Image == "" {
 		return nil, fmt.Errorf("action %s: no image", spec.Action)
 	}
 	if err := commaFree(spec.Mounts, workdir); err != nil {
 		return nil, fmt.Errorf("action %s: %w", spec.Action, err)
 	}
-	cmd := l.Runtime.command(context.Background(), l.Args(spec, workdir)...)
+	if spec.Signature != nil {
+		if l.Cosign == nil {
+			return nil, signatureErr(true, "action %s must carry a signature, and nothing verifies it here", spec.Action)
+		}
+		if err := l.Cosign.Verify(ctx, spec.Image, *spec.Signature); err != nil {
+			return nil, err
+		}
+	}
+	cmd := l.Runtime.command(context.WithoutCancel(ctx), l.Args(spec, workdir)...)
 	cmd.Env = l.Runtime.cliEnv(spec.Env)
 	return cmd, nil
 }

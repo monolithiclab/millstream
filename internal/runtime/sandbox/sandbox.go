@@ -219,11 +219,11 @@ func (r router) boxed(spec exec.Spec) (exec.Spec, bool) {
 }
 
 // Command implements exec.Launcher.
-func (r router) Command(spec exec.Spec, workdir string) (*osexec.Cmd, error) {
+func (r router) Command(ctx context.Context, spec exec.Spec, workdir string) (*osexec.Cmd, error) {
 	if b, ok := r.boxed(spec); ok {
-		return r.box.Command(b, workdir)
+		return r.box.Command(ctx, b, workdir)
 	}
-	return r.base.Command(spec, workdir)
+	return r.base.Command(ctx, spec, workdir)
 }
 
 // Kill implements exec.Launcher.
@@ -236,11 +236,11 @@ func (r router) Kill(spec exec.Spec, workdir string) {
 }
 
 // Start implements exec.Starter, so that a base launcher that starts its actions itself (tests') still does.
-func (r router) Start(spec exec.Spec, workdir string) (*exec.Proc, error) {
+func (r router) Start(ctx context.Context, spec exec.Spec, workdir string) (*exec.Proc, error) {
 	if b, ok := r.boxed(spec); ok {
-		return exec.Launch(r.box, b, workdir)
+		return exec.Launch(ctx, r.box, b, workdir)
 	}
-	return exec.Launch(r.base, spec, workdir)
+	return exec.Launch(ctx, r.base, spec, workdir)
 }
 
 // Builder builds proposed exec actions and returns launchers running them in the sandbox and every other action with

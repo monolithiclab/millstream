@@ -46,6 +46,9 @@ type Spec struct {
 	Command []string
 	// Image is a container action's image, pinned by digest (an image id or repository@digest).
 	Image string
+	// Signature is the signature Image must carry: its launcher verifies it before the container starts. Nil for an
+	// action that needs none.
+	Signature *pipeline.Signature
 	// Network gives a container action the network; it has none otherwise.
 	Network bool
 	// Mounts are a container's directories and files besides its working directory, such as the agent adapter
@@ -75,8 +78,10 @@ type Mount struct {
 // Launcher starts the processes of one kind of action (spec section 6.4). The runtime around it is shared: the
 // protocol, the pool, the timeouts and the process group, which the runtime sets on the command and kills.
 type Launcher interface {
-	// Command returns the command that runs spec, with workdir as the process's MILLSTREAM_WORKDIR.
-	Command(spec Spec, workdir string) (*osexec.Cmd, error)
+	// Command returns the command that runs spec, with workdir as the process's MILLSTREAM_WORKDIR. ctx bounds what
+	// it does first, such as verifying an image's signature, never the command itself. A RuntimeError it returns is
+	// the delivery's; any other error is a crash.
+	Command(ctx context.Context, spec Spec, workdir string) (*osexec.Cmd, error)
 	// Kill releases what outlives the process group once it is killed, such as a container. It is called only when
 	// the process did not exit cleanly.
 	Kill(spec Spec, workdir string)
@@ -85,8 +90,8 @@ type Launcher interface {
 // Starter is a Launcher that starts the action itself rather than as a command: the tests' in-process actions
 // implement it. The runtime then uses the Proc's pipes and functions in place of a child process's.
 type Starter interface {
-	// Start starts the action for spec, with workdir as its MILLSTREAM_WORKDIR.
-	Start(spec Spec, workdir string) (*Proc, error)
+	// Start starts the action for spec, with workdir as its MILLSTREAM_WORKDIR. ctx bounds the start, not the action.
+	Start(ctx context.Context, spec Spec, workdir string) (*Proc, error)
 }
 
 // Proc is an action a Starter started.
@@ -119,7 +124,7 @@ func LookPath(name, path string) (string, bool) {
 type ExecLauncher struct{}
 
 // Command implements Launcher.
-func (ExecLauncher) Command(spec Spec, workdir string) (*osexec.Cmd, error) {
+func (ExecLauncher) Command(_ context.Context, spec Spec, workdir string) (*osexec.Cmd, error) {
 	if len(spec.Command) == 0 {
 		return nil, fmt.Errorf("action %s has no command", spec.Action)
 	}
@@ -258,7 +263,7 @@ type Process struct {
 	prev string // the delivery answered last, whose late metrics are ignored
 }
 
-// Start spawns the process, sends hello and waits for ready. ctx bounds only the handshake: the process outlives
+// Start spawns the process, sends hello and waits for ready. ctx bounds only the launch and the handshake: the process outlives
 // it. On failure the process is gone and the error is a RuntimeError.
 func Start(ctx context.Context, spec Spec, opts Options) (*Process, error) {
 	opts = opts.withDefaults()
@@ -275,7 +280,7 @@ func Start(ctx context.Context, spec Spec, opts Options) (*Process, error) {
 		spec: spec, opts: opts, launcher: launcher, workdir: workdir, log: opts.Logger,
 		msgs: make(chan protocol.Message), dead: make(chan struct{}), exited: make(chan struct{}),
 	}
-	if err := p.spawn(); err != nil {
+	if err := p.spawn(ctx); err != nil {
 		_ = os.RemoveAll(workdir)
 		return nil, err
 	}
@@ -286,9 +291,12 @@ func Start(ctx context.Context, spec Spec, opts Options) (*Process, error) {
 	return p, nil
 }
 
-func (p *Process) spawn() error {
-	proc, err := Launch(p.launcher, p.spec, p.workdir)
+func (p *Process) spawn(ctx context.Context) error {
+	proc, err := Launch(ctx, p.launcher, p.spec, p.workdir)
 	if err != nil {
+		if re, ok := errors.AsType[*RuntimeError](err); ok {
+			return re
+		}
 		return runtimeErr(ClassCrash, "%w", err)
 	}
 	p.stdin, p.stdout, p.stderr, p.terminate = proc.Stdin, proc.Stdout, proc.Stderr, proc.Kill
@@ -308,12 +316,12 @@ func (p *Process) spawn() error {
 // Launch starts the action for spec with l, with workdir as its MILLSTREAM_WORKDIR: a Starter starts it itself;
 // otherwise l's command runs in a process group of its own, with its pipes, and Kill kills the whole group (what
 // the launcher started outside it, a container, is left to l.Kill). Wait must be called once both Stdout and
-// Stderr are drained.
-func Launch(l Launcher, spec Spec, workdir string) (*Proc, error) {
+// Stderr are drained. ctx bounds the start, not the action.
+func Launch(ctx context.Context, l Launcher, spec Spec, workdir string) (*Proc, error) {
 	if starter, ok := l.(Starter); ok {
-		return starter.Start(spec, workdir)
+		return starter.Start(ctx, spec, workdir)
 	}
-	cmd, err := l.Command(spec, workdir)
+	cmd, err := l.Command(ctx, spec, workdir)
 	if err != nil {
 		return nil, err
 	}

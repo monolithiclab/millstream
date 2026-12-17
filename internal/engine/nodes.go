@@ -177,6 +177,14 @@ func (e *Engine) remote(owner string) bool {
 	return n != nil && !n.info.Embedded
 }
 
+// offers reports whether owner offers runtime: the engine's own node, of its release, always does.
+func (e *Engine) offers(owner, runtime string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	n := e.nodes[owner]
+	return n != nil && (n.info.Embedded || slices.Contains(n.info.Runtimes, runtime))
+}
+
 // leasable reports whether owner may lease now, and the placement filter of its leases: nil for a node that takes
 // every delivery. The caller holds e.mu.
 func (e *Engine) leasable(owner string) (ok bool, n *nodeEntry) {

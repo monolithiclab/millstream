@@ -86,11 +86,21 @@ type Action struct {
 	Network bool
 	// Unpinned is true when the lock file does not pin this container action: it runs the image found now.
 	Unpinned bool
+	// Signature is the signature a registry action's image must carry to run, from the environment file; nil when
+	// its namespace names no signer, and for every other action.
+	Signature *Signature
 	// Agent is an agent action's runtime.agent, nil for other kinds.
 	Agent *AgentRuntime
 	// digest is the content hash of an action without a directory: a stock action's manifest and the binary's
 	// version. Empty for the others, whose content is their directory (ContentDigest).
 	digest string
+}
+
+// Signature is the cosign signature an image must carry (spec section 15.5): a keyless one, whose certificate's
+// identity matches the regular expression Identity, issued on the word of the OIDC issuer Issuer.
+type Signature struct {
+	Identity string `json:"identity"`
+	Issuer   string `json:"issuer"`
 }
 
 // ContentDigest identifies what the action runs in the package pkg: its own digest when it has one, else the hash of its

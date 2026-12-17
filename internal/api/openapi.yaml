@@ -2438,7 +2438,7 @@ components:
         labels: { type: object, additionalProperties: { type: string } }
         runtimes:
           type: array
-          description: "The runtimes it offers (spec section 5.10): exec, container, and agent:<harness> per harness."
+          description: "The runtimes it offers (spec section 5.10): exec, container (with container:signed when it verifies signatures), and agent:<harness> per harness."
           items: { type: string }
         state: { type: string, enum: [active, draining, revoked] }
         health:
