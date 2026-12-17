@@ -49,8 +49,8 @@ func Runtimes(kinds []string, agents Agents, onPath func(program string) bool) [
 	return slices.Compact(out)
 }
 
-// Placement is where a step's deliveries may go: a node offering every one of Runtimes, its action's and its
-// fallback's (sorted, none for any node), and carrying every one of Labels.
+// Placement is where a step's deliveries may go: a node offering every one of Runtimes (its action's, and
+// RuntimeSigned when its fallback must be signed; none for any node) and carrying every one of Labels.
 type Placement struct {
 	Runtimes []string
 	Labels   map[string]string

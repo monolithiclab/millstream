@@ -323,6 +323,15 @@ func TestUnknownVariable(t *testing.T) {
 
 func TestVariableTypeError(t *testing.T) {
 	t.Parallel()
+	for src, want := range map[string]string{
+		"{ lab: { repository: r, identity: '', issuer: https://i } }": "registries.lab.identity: must not be empty",
+		"{ lab: { repository: r, identity: ^a$, issuer: null } }":     "registries.lab.issuer: must not be empty",
+	} {
+		if _, _, err := load(t, "", map[string]string{"MILLSTREAM_REGISTRIES": src}); err == nil ||
+			!strings.Contains(err.Error(), "MILLSTREAM_REGISTRIES: "+want) {
+			t.Errorf("%s: %v, want %q", src, err, want)
+		}
+	}
 	for name, want := range map[string]string{
 		"MILLSTREAM_NODE_EMBEDDED":    "MILLSTREAM_NODE_EMBEDDED: node.embedded: must be true or false",
 		"MILLSTREAM_REGISTRIES":       "MILLSTREAM_REGISTRIES: registries: want YAML flow syntax",

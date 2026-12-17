@@ -242,16 +242,20 @@ steps:
 	}
 }
 
-// signedResolver resolves ./actions/signed to a container action that must carry a signature, the rest as usual.
+// signedResolver resolves ./actions/signed to a container action that must carry a signature and ./actions/plain to
+// one that needs none, the rest as usual.
 type signedResolver struct{}
 
 func (signedResolver) Resolve(pkg *pipeline.Package, ref string) (*pipeline.Action, error) {
-	if ref != "./actions/signed" {
+	if ref != "./actions/signed" && ref != "./actions/plain" {
 		return pipeline.Resolver{}.Resolve(pkg, ref)
 	}
-	return &pipeline.Action{Ref: ref, Name: "signed", Version: "1.0.0", Kind: pipeline.KindContainer,
-		Pin: "r/x@sha256:d", ImageDigest: "sha256:d",
-		Signature: &pipeline.Signature{Identity: "^me$", Issuer: "https://i"}}, nil
+	a := &pipeline.Action{Ref: ref, Name: "signed", Version: "1.0.0", Kind: pipeline.KindContainer,
+		Pin: "r/x@sha256:d", ImageDigest: "sha256:d"}
+	if ref == "./actions/signed" {
+		a.Signature = &pipeline.Signature{Identity: "^me$", Issuer: "https://i"}
+	}
+	return a, nil
 }
 
 // TestSignedActionPlacement: an action that must carry a signature goes only to a node whose release verifies it, with
@@ -259,7 +263,7 @@ func (signedResolver) Resolve(pkg *pipeline.Package, ref string) (*pipeline.Acti
 func TestSignedActionPlacement(t *testing.T) {
 	v := newEnv(t, Options{Resolver: signedResolver{}})
 	v.apply(newPackage(t, manualPipeline("p", "  s: { action: ./actions/signed, in: trigger.adhoc, concurrency: 2 }\n")))
-	for id, runtimes := range map[string][]string{"old": {"container", "exec"},
+	for id, runtimes := range map[string][]string{"exec": {"exec"}, "old": {"container", "exec"},
 		"new": {"container", node.RuntimeSigned, "exec"}} {
 		if err := v.e.RegisterNode(v.ctx, NodeInfo{ID: id, Runtimes: runtimes}); err != nil {
 			t.Fatal(err)
@@ -287,7 +291,15 @@ func TestSignedActionPlacement(t *testing.T) {
 		t.Fatalf("the node's process %+v, %v", spec, err)
 	}
 
-	// A fallback counts: a step whose fallback must be signed is not the older node's either.
+	// An unsigned fallback counts for nothing: the step stays its primary's.
+	v.apply(newPackage(t, manualPipeline("u", "  s: { action: ./actions/a, in: trigger.adhoc, "+
+		"fallback: { action: ./actions/plain } }\n"), "a"))
+	v.fire("u", "adhoc", "k")
+	if as, err := v.e.Pull(v.ctx, "exec", 4); err != nil || len(as) != 1 {
+		t.Fatalf("the exec node leased %d with an unsigned container fallback, %v", len(as), err)
+	}
+
+	// A signed one does: a step whose fallback must be signed is not the older node's either.
 	v.apply(newPackage(t, manualPipeline("f", "  s: { action: ./actions/a, in: trigger.adhoc, "+
 		"fallback: { action: ./actions/signed } }\n"), "a"))
 	v.fire("f", "adhoc", "k")
