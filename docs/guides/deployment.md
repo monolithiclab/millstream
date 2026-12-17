@@ -7,11 +7,6 @@ variables, then flags. Every key is a variable, `MILLSTREAM_<SECTION>_<KEY>` (`u
 (`improve`'s, development only, are one line pointing to `millstream help environment`). This guide covers the
 three targets: a laptop, a VPS with Docker Compose, and a VPS with systemd.
 
-> **M4 status.** `millstream serve`, `apply`, `rollback` and `pause --triggers`, every key of the environment file, the
-> standby's takeover, remote nodes with the node token over TLS, the S3 artifact store, token auth, `/metrics`,
-> retention and `millstream purge` are in (Tasks 2, 3, 4, 7 and 8 of the [M4 plan](../plans/20261016.m4-server.md); see
-> Standby and failover, and Retention and purge).
-
 ## The artefacts
 
 | Artefact | Where | Contents |

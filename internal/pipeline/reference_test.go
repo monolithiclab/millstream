@@ -14,7 +14,7 @@ var (
 )
 
 // TestReferencePage: docs/reference/pipeline-file.md has a table row, or a row of its section's, for every key the
-// parser and the builtins accept, and its example parses.
+// parser and the builtins accept, and its example parses, as those of docs/guides/examples.md do.
 func TestReferencePage(t *testing.T) {
 	t.Parallel()
 	read := func(path string) string {
@@ -39,13 +39,15 @@ func TestReferencePage(t *testing.T) {
 			t.Errorf("the page has no row for the key %s", k)
 		}
 	}
-	examples := yamlBlock.FindAllStringSubmatch(page, -1)
-	if len(examples) == 0 {
-		t.Error("the page has no example")
-	}
-	for _, e := range examples {
-		if _, err := Parse([]byte(e[1])); err != nil {
-			t.Errorf("example: %v", err)
+	for _, path := range []string{"../../docs/reference/pipeline-file.md", "../../docs/guides/examples.md"} {
+		examples := yamlBlock.FindAllStringSubmatch(read(path), -1)
+		if len(examples) == 0 {
+			t.Errorf("%s has no example", path)
+		}
+		for _, e := range examples {
+			if _, err := Parse([]byte(e[1])); err != nil {
+				t.Errorf("%s: %v", path, err)
+			}
 		}
 	}
 }

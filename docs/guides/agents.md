@@ -24,6 +24,40 @@ Every step of a pipeline runs one of four things. Pick the first that does the j
 The choice is not final. An agent step can start where the rules are not known yet, and as reviews and deliveries
 accumulate, the `improve` pipeline proposes moving it down this table (section 5 below).
 
+### What an agent action holds
+
+An agent action is a directory with an `action.yaml`, a prompt template (`prompt.md`), JSON Schemas and, with time,
+evals:
+
+```yaml
+name: lab/score-listing
+version: 2.1.0
+description: Scores a listing for renovation potential
+kind: agent
+effects: none
+input:  { $ref: schema/input.json }
+output: { $ref: schema/output.json }
+runtime:
+  agent:
+    harness: claude-code
+    model: claude-sonnet-5-5
+    prompt: prompt.md
+    tools: [WebFetch]
+    network: [api.anthropic.com]
+    maxTurns: 20
+    maxCostUsd: 0.50
+```
+
+For each item, Millstream renders the prompt with the payload, the config, the variables and the step's lessons, runs
+the harness, and checks the answer against `output`. The harness is what talks to the model:
+
+| `harness` | Runs | For |
+| --- | --- | --- |
+| `claude-code` | Claude Code in headless mode, with the manifest's `tools` and `mcp` as its allowlist | Work that needs tools, inside the sandbox |
+| `api` | One call to Anthropic's Messages API or, with `provider: openai` and a `baseUrl`, to any OpenAI-compatible endpoint, a local model included | A question whose answer is in the prompt: no tools, no MCP |
+
+Every key is in the [platform design](../specs/20261014.platform-design.md#61-manifest), section 6.1.
+
 ## 2. Treat the output as untrusted
 
 A model's answer is data from outside the system, and a crawled page or a document in its prompt can steer it.
@@ -84,11 +118,33 @@ so a change never alters work in flight, and `millstream rollback` reactivates t
 
 - **Evals.** An agent action ships `evals/*.yaml`: an input, CEL assertions over the output, and optionally an LLM
   judge with a rubric. `millstream eval <action>` scores them, from recordings by default, so a prompt or model change
-  is compared before it ships.
-- **Reviews as evidence.** A `review` step with `reasons` and `editable` fields records why a person rejected or
-  corrected an answer. Edits are attributed, through lineage, to the step that produced the value.
-- **Insights.** Computed from the event log with no model call: slow steps, failure clusters, cost, review patterns,
-  and agent steps predictable enough to replace (`distillable`).
+  is compared before it ships:
+
+  ```yaml
+  # actions/score/evals/renovated.yaml
+  input: { url: https://example.com/listings/2 }
+  assert:
+    - output.score < 30
+  judge:
+    rubric: The score reflects the recent renovation.
+    model: claude-haiku-4-5
+    apiKeySecret: anthropicKey
+  ```
+
+- **Lessons.** A step may have a file of rules and corrected examples, `lessons/<step>.yaml`, added to its agent's
+  prompt. It belongs to the step, so a shared action learns what is particular to each pipeline, and it is part of the
+  revision. Write it by hand, or accept the `lessons` proposals drafted from reviewers' edits:
+
+  ```yaml
+  rules:
+    - text: Listings without a surface area are not scored; return score 0 and reason "missingSurface".
+      source: proposal/p-0142
+  ```
+
+- **Reviews as evidence.** A [`review` step](review.md) with `reasons` and `editable` fields records why a person
+  rejected or corrected an answer. Edits are attributed, through lineage, to the step that produced the value.
+- **Insights.** [Computed from the event log](self-improvement.md#insights) with no model call: slow steps, failure
+  clusters, cost, review patterns, and agent steps predictable enough to replace (`distillable`).
 - **Proposals.** In a development deployment, the `improve` pipeline turns insights into proposals:
   - `lessons`: rules and examples taken from reviewers' edits, rendered into the prompt;
   - `config`: retries, thresholds, an `autoApprove` rule;
@@ -111,8 +167,8 @@ so a change never alters work in flight, and `millstream rollback` reactivates t
   `fallback.auditRate` keeps sending a sample of covered items to the agent, and disagreements raise a `drift` insight.
   The `distill` patch sets it from `improve.distill.auditRate` (default 2%) when the agent declares `effects: none`, as
   audits require; declare it on your agent steps, or the patch says in a comment that nothing will check the code. In
-  the platform's own acceptance scenario, on synthetic listings whose answers follow a rule, the code covered 260 of 270
-  held-out items with full agreement, and the next day cost 5.2% of the agent's, audits included ([M5
+  the platform's own acceptance scenario, on synthetic listings whose answers follow a rule, the code covered 260 of
+  270 held-out items with full agreement, and the next day cost 5.2% of the agent's, audits included ([M5
   exit](../development/m5-exit.md)).
 
 ## Checklist

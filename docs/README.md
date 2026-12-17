@@ -9,9 +9,14 @@ editor; `make docs` checks that every link here resolves.
 | --- | --- |
 | [Quickstart](guides/quickstart.md) | Run the example pipeline offline, with no model key, and approve its first reviews in the web UI, in five minutes |
 | [Getting started](guides/getting-started.md) | Go from nothing to a running pipeline with an agent step and a human review, on a laptop, in about 40 minutes |
+| [Example pipelines](guides/examples.md) | Start from a complete pipeline file: sourcing, lead qualification, document intake, support triage, content enrichment |
 | [Agents in production](guides/agents.md) | Run agent steps whose answers are validated, whose cost is bounded and whose behaviour improves: schemas, abstain and fallback, sandbox, budgets, transcripts, evals, proposals |
+| [Human review](guides/review.md) | Have people approve, edit or reject items, let a rule approve the obvious ones, and measure both |
+| [Observing a pipeline](guides/observability.md) | Find what ran, what failed, what it cost and why: item history, run reports, metrics, the web UI, logs |
+| [Insights and proposals](guides/self-improvement.md) | Use what the engine notices by itself, and turn it into validated changes |
 | [Stock actions](guides/stock-actions.md) | Fetch URLs, write items to a file or post them to a webhook with the actions built into the binary: config, examples and outcomes |
 | [Deployment](guides/deployment.md) | Run Millstream on a server: the container image, Docker Compose, systemd, remote nodes, failover, security, retention, backups and upgrades |
+| [Security model](guides/security.md) | Know what isolates pipelines, actions, agents and nodes, and how secrets and personal data are handled |
 | [When Millstream is the wrong tool](guides/when-not-to-use.md) | Find out, before you invest in it, whether another kind of tool fits better, and which |
 | `millstream help` | Read the CLI guide and its topics in the terminal (source: [internal/cli/guide.md](../internal/cli/guide.md)) |
 
